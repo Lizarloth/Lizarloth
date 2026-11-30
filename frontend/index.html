@@ -8796,6 +8796,35 @@ let _ph=0,_pl=0;
 .lad-info .m{font:600 13.5px 'Hanken Grotesk',sans-serif}
 .lad-info .shops{font:500 11px 'JetBrains Mono',monospace;color:var(--ink-faint)}
 .lad-empty{padding:26px;text-align:center;color:var(--ink-soft)}
+.lad-view{display:inline-flex;border:1px solid var(--line);border-radius:99px;padding:3px;background:var(--frost)}
+.lad-view button{border:0;background:transparent;color:var(--ink-soft);font:600 12.5px 'Hanken Grotesk',sans-serif;padding:6px 12px;border-radius:99px;cursor:pointer}
+.lad-view button[aria-pressed="true"]{background:var(--cobalt);color:var(--on-cobalt)}
+.lad-stairs{position:relative;border:1px solid var(--line);border-radius:18px;background:var(--frost);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+[data-theme="dark"] .lad-stairs{background:radial-gradient(120% 80% at 50% 110%,rgba(95,224,210,.08),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.lad-st-row{display:flex;align-items:flex-end;gap:12px;padding:22px 22px 22px;width:max-content;position:relative}
+.lad-edge{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.lad-edge path{fill:none;stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 6px currentColor)}
+.lad-card{position:relative;z-index:1;flex:0 0 144px;height:252px;scroll-snap-align:start;border-radius:16px;border:1px solid var(--line);background:var(--frost);overflow:hidden;cursor:pointer;
+  box-shadow:0 14px 30px -18px rgba(0,0,0,.5);transition:transform .25s cubic-bezier(.23,1,.32,1),box-shadow .25s}
+[data-theme="dark"] .lad-card{background:linear-gradient(180deg,#121A1C,#0C1213);border-color:rgba(255,255,255,.09)}
+.lad-card:hover{transform:translateY(-4px);box-shadow:0 22px 40px -18px color-mix(in srgb,var(--c) 55%,transparent)}
+.lad-card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--c)}
+.lad-card .img{height:100px;margin:10px 10px 0;border-radius:11px;background:#fff;display:grid;place-items:center;overflow:hidden}
+.lad-card .img img{max-width:88%;max-height:88px;object-fit:contain}
+.lad-card .img .ph{font:700 26px 'Bricolage Grotesque',sans-serif;color:#C9C3B6}
+.lad-card .bd{padding:10px 12px 12px}
+.lad-card .pr{font:800 21px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lad-card .sh{font:500 10.5px 'JetBrains Mono',monospace;color:var(--ink-faint);margin-left:6px}
+.lad-card .nm{margin:6px 0 8px;font:600 12.5px/1.3 'Hanken Grotesk',sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.lad-card .nm b{color:var(--c);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:11px;display:block}
+.lad-card .sp{display:flex;flex-wrap:wrap;gap:4px;max-height:48px;overflow:hidden}
+.lad-card .sp .lau-spec{white-space:nowrap}
+.lad-card .sp .lau-spec{font-size:10.5px;padding:2px 6px}
+.lad-card .jump{position:absolute;right:-13px;top:50%;transform:translate(50%,-50%);font:600 10px 'JetBrains Mono',monospace;color:var(--ink-faint);white-space:nowrap}
+.lad-base{position:absolute;left:0;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+@keyframes lad-rise{from{opacity:0;transform:translateY(24px)}}
+.lad-card.in{animation:lad-rise .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--k)*35ms)}
+@media(max-width:760px){.lad-st-row{padding:16px}.lad-card{flex-basis:140px;height:252px}.lad-card .img{height:96px}.lad-card .img img{max-height:84px}}
 @keyframes lad-in{from{opacity:0;transform:translateY(8px)}}
 .lad-step.in{animation:lad-in .45s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--k)*14ms)}
 @media(max-width:760px){
@@ -8813,7 +8842,7 @@ let _ph=0,_pl=0;
    one shop), with key specs. Up to three more brands interleave so you can
    see where ranges overlap and where a brand stands alone.
    ========================================================= */
-const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any"};
+const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"stairs"};
 const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF"];
 const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4"];
 function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
@@ -8868,7 +8897,8 @@ function renderLadder(){
     <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${["kotsovolos","plaisio","public"].map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
-    ${LAD.compare.length<3&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div></div>`;
+    ${LAD.compare.length<3&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
+    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="stairs" aria-pressed="${LAD.view==="stairs"}">Staircase</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button></div></div>`;
 
   if(!rows.length){ host.innerHTML=ctl+'<div class="lad-empty">No models for this choice. Try another type or shop.</div>'; ladBind(host); return; }
 
@@ -8905,15 +8935,41 @@ function renderLadder(){
       <div class="lad-info"><span class="b" style="background:${c};color:${document.documentElement.dataset.theme==="dark"?"#051311":"#fff"}">${esc(r.b)}</span><span class="m">${esc(modelTitle(f.name(r.p),34))}</span>${ladSpecs(r.p)}</div>
     </div>`; }).join("");
 
-  host.innerHTML=ctl+`<div class="lad-sum">${sum}</div><div class="lad-lanes">${lanes}${axis}</div>
-    <div class="lad-steps"><div class="lad-head"><span style="text-align:right">Price</span><span>Step</span><span>Model · key specs</span></div>${steps}</div>`;
+  // staircase: one card per model (photo, price, 3 key specs), each lifted by its price
+  const rankOf=new Map(rows.map((r,i)=>[r,i])), H=Math.min(190, 30+rows.length*6);
+  const lift=(v,r)=> Math.round(0.6*(hi>lo?(v-lo)/(hi-lo):0)*H + 0.4*(rows.length>1?rankOf.get(r)/(rows.length-1):0)*H);
+  const three=html=>(html.match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("");
+  const prevOf={};
+  const cards=rows.map((r,k)=>{ const c=col(r.b), img=f.image(r.p), prev=prevOf[r.b]; prevOf[r.b]=r;
+    const next=rows.slice(k+1).find(x=>x.b===r.b);
+    return `<div class="lad-card${rows.length<=80?" in":""}" style="--c:${c};--k:${Math.min(k,40)};margin-bottom:${lift(r.price,r)}px" data-model="${esc(String(f.id(r.p)))}">
+      <div class="img">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="ph">${esc(r.b[0]||"?")}</span>`}</div>
+      <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${r.shops} shop${r.shops>1?"s":""}</span>
+      <div class="nm"><b>${esc(r.b)}</b>${esc(modelTitle(f.name(r.p),40).replace(new RegExp("^"+r.b+"\\s*","i"),""))}</div>
+      <div class="sp">${three(ladSpecs(r.p))}</div></div>
+      ${next&&chosen.length===1?`<span class="jump">+${ladEur(next.price-r.price)}</span>`:""}</div>`; }).join("");
+  const body = LAD.view==="stairs"
+    ? `<div class="lad-stairs"><div class="lad-st-row">${cards}<svg class="lad-edge" aria-hidden="true"></svg></div><span class="lad-base"></span></div>`
+    : `<div class="lad-steps"><div class="lad-head"><span style="text-align:right">Price</span><span>Step</span><span>Model · key specs</span></div>${steps}</div>`;
+  host.innerHTML=ctl+`<div class="lad-sum">${sum}</div><div class="lad-lanes">${lanes}${axis}</div>${body}`;
   ladBind(host);
+  if(LAD.view==="stairs") requestAnimationFrame(()=>ladEdge(host, chosen.map(col), chosen));
+}
+/* the stair edge: one stepped line per brand along the bottoms of its cards */
+function ladEdge(host, cols, chosen){
+  const row=host.querySelector(".lad-st-row"), svg=host.querySelector(".lad-edge"); if(!row||!svg) return;
+  const W=row.scrollWidth, Ht=row.scrollHeight; svg.setAttribute("width",W); svg.setAttribute("height",Ht); svg.setAttribute("viewBox",`0 0 ${W} ${Ht}`);
+  const per={}; row.querySelectorAll(".lad-card").forEach(c=>{ const b=c.querySelector(".nm b")?.textContent||""; (per[b]=per[b]||[]).push({x:c.offsetLeft, w:c.offsetWidth, y:c.offsetTop+c.offsetHeight+6}); });
+  svg.innerHTML=chosen.map((b,i)=>{ const L=per[b]; if(!L||!L.length) return "";
+    let d=`M${L[0].x} ${L[0].y} H${L[0].x+L[0].w}`; for(let k=1;k<L.length;k++){ d+=` H${L[k].x} V${L[k].y} H${L[k].x+L[k].w}`; }
+    return `<path d="${d}" style="color:${cols[i]};stroke:${cols[i]}"/>`; }).join("");
 }
 function ladBind(host){
   host.querySelector("#ladPrimary")?.addEventListener("change",e=>{ LAD.primary=e.target.value; LAD.type="auto"; renderLadder(); });
   host.querySelector("#ladType")?.addEventListener("change",e=>{ LAD.type=e.target.value; renderLadder(); });
   host.querySelector("#ladSite")?.addEventListener("change",e=>{ LAD.site=e.target.value; renderLadder(); });
   host.querySelector("#ladAdd")?.addEventListener("change",e=>{ if(e.target.value){ LAD.compare.push(e.target.value); renderLadder(); } });
+  host.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{ LAD.view=b.dataset.view; renderLadder(); }));
   host.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",ev=>{ ev.stopPropagation(); LAD.compare=LAD.compare.filter(x=>x!==b.dataset.rm); renderLadder(); }));
   const tip=document.getElementById("ladTip");
   host.querySelectorAll(".lad-dot").forEach(d=>{
