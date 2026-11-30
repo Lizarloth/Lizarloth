@@ -186,6 +186,45 @@ class Alert(Base):
     email_sent = Column(Boolean, default=False)
 
 
+class User(Base):
+    """A person who signed in (Google or email code). New people start as
+    'pending' and only see demo data until an admin approves them."""
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)   # lower-case
+    name = Column(String, nullable=True)
+    picture = Column(String, nullable=True)
+    provider = Column(String, nullable=True)        # google | email
+    status = Column(String, default="pending", index=True)   # pending | approved | denied
+    role = Column(String, default="user")           # user | admin
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login = Column(DateTime, nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    decided_by = Column(String, nullable=True)
+
+
+class UserSession(Base):
+    """A signed-in browser. Only a SHA-256 of the token is stored."""
+    __tablename__ = "user_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class EmailCode(Base):
+    """One-time 6-digit sign-in code sent by email (hashed, 10-minute life)."""
+    __tablename__ = "email_codes"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, index=True, nullable=False)
+    code_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, default=0)
+    used = Column(Boolean, default=False)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     # lightweight migration: add columns that may not exist on older DBs
