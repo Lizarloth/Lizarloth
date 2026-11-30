@@ -5,5 +5,8 @@
 # since the last deploy - e.g. backend, scraper or notes-only merges.
 # Exit 0 = skip, 1 = build. If there is no previous deploy to compare against,
 # git diff fails and the build runs as normal.
+#
+# Pull-request previews are skipped too: each one costs as much as a real
+# deploy and changes are tested before they are merged.
 [build]
-  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- frontend/"
+  ignore = "if [ \"$CONTEXT\" = \"deploy-preview\" ]; then exit 0; fi; git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- frontend/"

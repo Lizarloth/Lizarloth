@@ -1498,6 +1498,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="dashboard" class="active"><span class="ico" data-ico="dashboard"></span> Dashboard</button>
     <button data-page="benchmark"><span class="ico" data-ico="benchmark"></span> Benchmark</button>
     <button data-page="pindex"><span class="ico" data-ico="segments"></span> Price index</button>
+    <button data-page="ladder"><span class="ico" data-ico="benchmark"></span> Assortment ladder</button>
     <button data-page="gaps"><span class="ico" data-ico="mysku"></span> Segments &amp; gaps</button>
     <button data-page="shelf"><span class="ico" data-ico="brands"></span> Shelf share</button>
     <button data-page="perception"><span class="ico" data-ico="brands"></span> Brand perception</button>
@@ -1513,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-11-28-S61</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-02-S62</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -1917,6 +1918,12 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
   </section>
 
   <!-- PRICE INDEX -->
+  <section class="page" id="page-ladder">
+    <h2 class="page-title" id="ladTitle">Assortment ladder</h2>
+    <p class="page-sub">Every model of a brand, cheapest to dearest, with its key specs. Add up to three brands to see where their ranges overlap and where each one sits alone.</p>
+    <div id="ladder"></div>
+  </section>
+
   <section class="page" id="page-pindex">
     <h2 class="page-title" id="pxTitle">Price index</h2>
     <p class="page-sub">Your models against same-specification competitors. 100 = competitor median.</p><details class="how"><summary>How this is measured</summary><p>Competitors with the same specifications and colour (the same rules as the same-specs export), at today's best price across the retailers. Above 105 reads as premium, 95–105 competitive, below 95 budget.</p></details>
@@ -3872,6 +3879,7 @@ function renderAll(){
   // the two history-heavy pages only compute while open
   const vis=id=>{ const el=document.getElementById(id); return el && el.classList.contains("visible"); };
   if(vis("page-pindex")) safeRender("pindex",renderPriceIndex);
+  if(vis("page-ladder") && typeof renderLadder==="function") safeRender("ladder",renderLadder);
   if(vis("page-promofreq")) safeRender("promofreq",renderPromoFreq);
   if(vis("page-shelf")) safeRender("shelf",renderShelf);
   if(vis("page-gaps")) safeRender("gaps",renderGaps);
@@ -8726,6 +8734,291 @@ let _ph=0,_pl=0;
 (function flowLoop(now){ requestAnimationFrame(flowLoop); if(now-_pl<40||document.hidden||reduced()) return; _pl=now; _ph=(_ph+.005)%1;
   for(const k in GZ){ const st=GZ[k]; if(st.vis && st.z && st.z.offsetParent) flowDraw(st,_ph||.001); } })(0);
 })();
+</script>
+<style id="ladder-css">
+/* ============ ASSORTMENT LADDER ============ */
+.lad-ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 16px}
+#ladder .lad-ctl label{display:inline;margin:0;font:600 11px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--ink-soft);text-transform:uppercase}
+.lad-ctl{align-items:center}
+#ladder .lad-ctl select{width:auto;min-width:0;display:inline-block;margin:0;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--frost);color:var(--ink);padding:0 10px;font:600 13.5px 'Hanken Grotesk',sans-serif;max-width:100%}
+.lad-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.lad-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 12px;border-radius:99px;border:1px solid var(--line);background:var(--frost);font:700 12.5px 'Bricolage Grotesque',sans-serif;letter-spacing:.03em}
+.lad-chip i{width:10px;height:10px;border-radius:50%;box-shadow:0 0 10px currentColor}
+.lad-chip button{width:24px;height:24px;border-radius:50%;border:0;background:var(--soft-bg);color:var(--ink-soft);cursor:pointer;font:600 14px/1 sans-serif}
+.lad-chip.primary{border-color:var(--cobalt)}
+.lad-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:14px}
+@media(max-width:560px){.lad-sum{grid-template-columns:1fr 1fr}.lad-s b{font-size:16px}.lad-s{padding:10px 12px}}
+.lad-s{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--frost)}
+[data-theme="dark"] .lad-s{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border-color:rgba(255,255,255,.08)}
+.lad-s .t{display:flex;align-items:center;gap:8px;font:700 13px 'Bricolage Grotesque',sans-serif;letter-spacing:.03em}
+.lad-s .t i{width:9px;height:9px;border-radius:50%}
+.lad-s b{display:block;font:700 20px 'Bricolage Grotesque',sans-serif;margin-top:4px;font-variant-numeric:tabular-nums}
+.lad-s span{font-size:12px;color:var(--ink-soft)}
+
+.lad-lanes{position:relative;border:1px solid var(--line);border-radius:18px;padding:16px 18px 10px;margin-bottom:16px;background:var(--frost);overflow:hidden}
+[data-theme="dark"] .lad-lanes{background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border-color:rgba(255,255,255,.08);backdrop-filter:blur(12px)}
+.lad-lane{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;height:34px}
+.lad-lane .nm{font:700 12px 'Bricolage Grotesque',sans-serif;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lad-track{position:relative;height:100%}
+.lad-track::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed color-mix(in srgb,var(--ink) 12%,transparent)}
+.lad-range{position:absolute;top:50%;height:12px;transform:translateY(-50%);border-radius:99px;opacity:.28;transition:left .6s cubic-bezier(.23,1,.32,1),width .6s cubic-bezier(.23,1,.32,1)}
+.lad-dot{position:absolute;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;border:2px solid var(--frost);cursor:pointer;transition:transform .15s}
+.lad-dot:hover{transform:scale(1.6)}
+.lad-overlap{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--cobalt) 9%,transparent);border-left:1px dashed color-mix(in srgb,var(--cobalt) 40%,transparent);border-right:1px dashed color-mix(in srgb,var(--cobalt) 40%,transparent);pointer-events:none}
+.lad-axis{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;margin-top:4px}
+.lad-axis div{position:relative;height:16px;font:500 10.5px 'JetBrains Mono',monospace;color:var(--ink-faint)}
+.lad-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.lad-tip{position:fixed;z-index:200;pointer-events:none;padding:8px 10px;border-radius:10px;background:var(--ink);color:var(--frost);font:500 12px 'Hanken Grotesk',sans-serif;max-width:280px;opacity:0;transition:opacity .12s}
+.lad-tip b{font-weight:700}
+
+.lad-steps{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--frost)}
+[data-theme="dark"] .lad-steps{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.lad-head,.lad-step{display:grid;grid-template-columns:92px minmax(140px,34%) minmax(0,1fr);gap:14px;align-items:center;padding:0 16px}
+.lad-head{height:36px;font:600 10.5px 'JetBrains Mono',monospace;letter-spacing:.1em;color:var(--ink-faint);text-transform:uppercase;border-bottom:1px solid var(--line)}
+.lad-step{min-height:54px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);cursor:pointer;transition:background .15s}
+.lad-step:last-child{border-bottom:0}
+.lad-step:hover{background:color-mix(in srgb,var(--cobalt) 6%,transparent)}
+.lad-step.lead{box-shadow:inset 3px 0 0 var(--c)}
+.lad-pr{font:700 15px 'Bricolage Grotesque',sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+.lad-pr small{display:block;font:500 10.5px 'JetBrains Mono',monospace;color:var(--ink-faint)}
+.lad-rail{position:relative;height:54px}
+.lad-rail .riser{position:absolute;bottom:50%;height:0;border-top:2px solid var(--c);opacity:.55}
+.lad-rail .up{position:absolute;width:0;border-left:2px solid var(--c);opacity:.55}
+.lad-rail .pt{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--frost),0 0 14px var(--c)}
+.lad-rail .gap{position:absolute;top:4px;transform:translateX(-50%);font:600 10px 'JetBrains Mono',monospace;color:var(--ink-faint);white-space:nowrap}
+.lad-info{min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 0}
+.lad-info .b{font:700 11px 'Bricolage Grotesque',sans-serif;letter-spacing:.05em;text-transform:uppercase;padding:3px 8px;border-radius:6px;color:#fff}
+.lad-info .m{font:600 13.5px 'Hanken Grotesk',sans-serif}
+.lad-info .shops{font:500 11px 'JetBrains Mono',monospace;color:var(--ink-faint)}
+.lad-empty{padding:26px;text-align:center;color:var(--ink-soft)}
+.lad-view{display:inline-flex;border:1px solid var(--line);border-radius:99px;padding:3px;background:var(--frost)}
+.lad-view button{border:0;background:transparent;color:var(--ink-soft);font:600 12.5px 'Hanken Grotesk',sans-serif;padding:6px 12px;border-radius:99px;cursor:pointer}
+.lad-view button[aria-pressed="true"]{background:var(--cobalt);color:var(--on-cobalt)}
+.lad-stairs{position:relative;border:1px solid var(--line);border-radius:18px;background:var(--frost);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+[data-theme="dark"] .lad-stairs{background:radial-gradient(120% 80% at 50% 110%,rgba(95,224,210,.08),transparent 60%),linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.lad-st-row{display:flex;align-items:flex-end;gap:12px;padding:22px 22px 22px;width:max-content;position:relative}
+.lad-edge{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
+.lad-edge path{fill:none;stroke-width:2.5;stroke-linejoin:round;filter:drop-shadow(0 0 6px currentColor)}
+.lad-card{position:relative;z-index:1;flex:0 0 144px;height:252px;scroll-snap-align:start;border-radius:16px;border:1px solid var(--line);background:var(--frost);overflow:hidden;cursor:pointer;
+  box-shadow:0 14px 30px -18px rgba(0,0,0,.5);transition:transform .25s cubic-bezier(.23,1,.32,1),box-shadow .25s}
+[data-theme="dark"] .lad-card{background:linear-gradient(180deg,#121A1C,#0C1213);border-color:rgba(255,255,255,.09)}
+.lad-card:hover{transform:translateY(-4px);box-shadow:0 22px 40px -18px color-mix(in srgb,var(--c) 55%,transparent)}
+.lad-card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--c)}
+.lad-card .img{height:100px;margin:10px 10px 0;border-radius:11px;background:#fff;display:grid;place-items:center;overflow:hidden}
+.lad-card .img img{max-width:88%;max-height:88px;object-fit:contain}
+.lad-card .img .ph{font:700 26px 'Bricolage Grotesque',sans-serif;color:#C9C3B6}
+.lad-card .bd{padding:10px 12px 12px}
+.lad-card .pr{font:800 21px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lad-card .sh{font:500 10.5px 'JetBrains Mono',monospace;color:var(--ink-faint);margin-left:6px}
+.lad-card .nm{margin:6px 0 8px;font:600 12.5px/1.3 'Hanken Grotesk',sans-serif;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.6em}
+.lad-card .nm b{color:var(--c);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:11px;display:block}
+.lad-card .sp{display:flex;flex-wrap:wrap;gap:4px;max-height:48px;overflow:hidden}
+.lad-card .sp .lau-spec{white-space:nowrap}
+.lad-card .sp .lau-spec{font-size:10.5px;padding:2px 6px}
+.lad-card .jump{position:absolute;right:-13px;top:50%;transform:translate(50%,-50%);font:600 10px 'JetBrains Mono',monospace;color:var(--ink-faint);white-space:nowrap}
+.lad-shelves{display:grid;gap:12px}
+.lad-shelf{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;border:1px solid var(--line);border-radius:18px;padding:14px;background:var(--frost)}
+[data-theme="dark"] .lad-shelf{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.lad-shelf.empty{opacity:.6;padding:10px 14px}
+.lad-shelf.empty .rng{font-size:14px}
+.lad-band .rng{font:800 18px/1.1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.lad-band .cnt{margin-top:8px;display:grid;gap:4px}
+.lad-band .cnt span{display:flex;align-items:center;gap:6px;font:600 11.5px 'Hanken Grotesk',sans-serif;color:var(--ink-soft)}
+.lad-band .cnt i{width:8px;height:8px;border-radius:50%;flex:none}
+.lad-band .cnt b{color:var(--ink);font-variant-numeric:tabular-nums}
+.lad-flag{display:inline-block;margin-top:8px;font:700 10px 'JetBrains Mono',monospace;letter-spacing:.08em;padding:4px 7px;border-radius:6px}
+.lad-flag.alone{background:var(--cobalt-soft);color:var(--cobalt)}
+.lad-flag.gap{background:rgba(255,132,103,.14);color:var(--heat)}
+.lad-shelf-row{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start;min-width:0}
+.lad-shelf-row .lad-card{flex:0 0 150px;height:auto;min-height:0}
+.lad-shelf-row .lad-none{align-self:center;color:var(--ink-faint);font-size:13px}
+.lad-card .tc{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.lad-card .tc .tech-chip{font-size:10px;padding:1px 6px}
+.lad-tech-sel{max-width:220px}
+@media(max-width:760px){.lad-shelf{grid-template-columns:1fr;padding:12px}.lad-band{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}.lad-band .cnt{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0}
+  .lad-shelf-row{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.lad-shelf-row .lad-card{flex:0 0 140px;scroll-snap-align:start}}
+.lad-base{position:absolute;left:0;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+@keyframes lad-rise{from{opacity:0;transform:translateY(24px)}}
+.lad-card.in{animation:lad-rise .55s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--k)*35ms)}
+@media(max-width:760px){.lad-st-row{padding:16px}.lad-card{flex-basis:140px;height:252px}.lad-card .img{height:96px}.lad-card .img img{max-height:84px}}
+@keyframes lad-in{from{opacity:0;transform:translateY(8px)}}
+.lad-step.in{animation:lad-in .45s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(var(--k)*14ms)}
+@media(max-width:760px){
+  .lad-head{display:none}
+  .lad-step{grid-template-columns:70px minmax(0,1fr);grid-template-areas:"pr rail" "info info";gap:2px 10px;padding:6px 12px}
+  .lad-pr{grid-area:pr}.lad-rail{grid-area:rail;height:40px}.lad-info{grid-area:info;padding:0 0 8px}
+  .lad-lane,.lad-axis{grid-template-columns:70px minmax(0,1fr)}
+}
+</style>
+<div class="lad-tip" id="ladTip"></div>
+<script id="ladder-js">
+/* =========================================================
+   ASSORTMENT LADDER: one brand's whole range as steps from cheapest to
+   dearest (one step per model, at its best price across the shops, or at
+   one shop), with key specs. Up to three more brands interleave so you can
+   see where ranges overlap and where a brand stands alone.
+   ========================================================= */
+const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any"};
+const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF"];
+const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4"];
+function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
+function ladBrand(p){ return cap(extractModel(f.name(p)).brand||""); }
+function ladType(p){ return state.dept==="cooling" ? categorize(p) : f.category(p); }
+function ladTypeLabel(t){ return (typeof SUBCAT_LABEL!=="undefined"&&SUBCAT_LABEL[t]) || LAUNDRY_TYPE_LABEL[t] || COOKING_TYPE_LABEL[t] || (typeof DISH_TYPE_LABEL!=="undefined"&&DISH_TYPE_LABEL[t]) || t || "Other"; }
+function ladSpecs(p){
+  try{
+    if(state.dept==="laundry") return lauSpecs(laundryNorm(p));
+    if(state.dept==="cooking") return cookSpecs(cookingNorm(p));
+    if(state.dept==="dishwashing") return dishSpecs(dishNorm(p));
+    return coolSpecChips(normalize(p));
+  }catch(_){ return ""; }
+}
+const ladEur=v=>"€"+Math.round(v).toLocaleString("el-GR");
+
+function renderLadder(){
+  const host=document.getElementById("ladder"); if(!host) return;
+  const all=deptList().filter(p=>f.price(p)>0 && !isClearance(p));
+  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; }
+  document.getElementById("ladTitle").textContent="Assortment ladder · "+({cooling:"Cooling",laundry:"Laundry",cooking:"Cooking",dishwashing:"Dishwashing"}[state.dept]||"");
+  if(!all.length){ host.innerHTML='<div class="lad-empty">No products in this department yet.</div>'; return; }
+  // brand counts (whole department) for the pickers
+  const cnt={}; all.forEach(p=>{ const b=ladBrand(p); if(b) cnt[b]=(cnt[b]||0)+1; });
+  const brands=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]);
+  const mine=brands.filter(b=>myBrandsFor(state.dept).includes(b.toUpperCase().replace(/\s/g,"")));
+  if(!LAD.primary || !cnt[LAD.primary]) LAD.primary = mine[0] || brands[0];
+  LAD.compare=LAD.compare.filter(b=>cnt[b] && b!==LAD.primary).slice(0,3);
+  const chosen=[LAD.primary, ...LAD.compare];
+  // product type: default to the type where the primary brand has most models
+  const types={}; all.filter(p=>ladBrand(p)===LAD.primary).forEach(p=>{ const t=ladType(p); types[t]=(types[t]||0)+1; });
+  const allTypes=[...new Set(all.map(ladType))].filter(Boolean).sort((a,b)=>ladTypeLabel(a).localeCompare(ladTypeLabel(b)));
+  if(LAD.type==="auto" || (LAD.type!=="any" && !allTypes.includes(LAD.type))) LAD.type = Object.keys(types).sort((a,b)=>types[b]-types[a])[0] || "any";
+  let pool=all.filter(p=>LAD.type==="any" || ladType(p)===LAD.type);
+  if(LAD.site!=="any") pool=pool.filter(p=>normSite(f.site(p))===LAD.site);
+  // one step per model: best price across shops (benchDedupe keeps the cheapest offer)
+  const rows=benchDedupe(pool.filter(p=>chosen.includes(ladBrand(p))))
+    .map(r=>({p:r.p, shops:1+r.others.length, b:ladBrand(r.p), price:f.price(r.p)}))
+    .filter(r=>chosen.includes(r.b)).sort((a,b)=>a.price-b.price);
+  rows.forEach(r=>{ try{ r.tech=deriveTech(r.p, state.dept); }catch(_){ r.tech=[]; } });
+  const techCount={}; rows.forEach(r=>r.tech.forEach(t=>techCount[t]=(techCount[t]||0)+1));
+  const techs=Object.keys(techCount).sort((a,b)=>techCount[b]-techCount[a]);
+  if(LAD.tech!=="any" && !techCount[LAD.tech]) LAD.tech="any";
+  if(LAD.tech!=="any"){ for(let i=rows.length-1;i>=0;i--) if(!rows[i].tech.includes(LAD.tech)) rows.splice(i,1); }
+  const by={}; chosen.forEach(b=>by[b]=rows.filter(r=>r.b===b));
+  const prices=rows.map(r=>r.price), lo=Math.min(...prices), hi=Math.max(...prices);
+  const niceStep=v=>{ const m=Math.pow(10,Math.floor(Math.log10(v))); return [1,2,2.5,5,10].map(k=>k*m).find(k=>v/k<=6)||m*10; };
+  const step=niceStep(Math.max(50,hi-lo)), x0=Math.max(0,Math.floor(lo/step)*step), x1=Math.ceil(hi/step)*step||x0+step;
+  const X=v=>((v-x0)/(x1-x0)*100);
+  const col=b=>ladCol(chosen.indexOf(b));
+
+  const opt=(v,t,sel)=>`<option value="${esc(v)}"${sel?" selected":""}>${esc(t)}</option>`;
+  const addable=brands.filter(b=>!chosen.includes(b));
+  const ctl=`<div class="lad-ctl">
+    <label for="ladPrimary">Brand</label><select id="ladPrimary">${brands.map(b=>opt(b,`${b}${mine.includes(b)?" (yours)":""} · ${cnt[b]}`,b===LAD.primary)).join("")}</select>
+    <label for="ladType">Type</label><select id="ladType">${opt("any","All types",LAD.type==="any")}${allTypes.map(t=>opt(t,ladTypeLabel(t),t===LAD.type)).join("")}</select>
+    <label for="ladTech">Technology</label><select id="ladTech" class="lad-tech-sel">${opt("any","Any technology",LAD.tech==="any")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.tech)).join("")}</select>
+    <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${["kotsovolos","plaisio","public"].map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
+  </div>
+  <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
+    ${LAD.compare.length<3&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
+    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="shelves" aria-pressed="${LAD.view==="shelves"}">Price bands</button><button data-view="stairs" aria-pressed="${LAD.view==="stairs"}">Staircase</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button></div></div>`;
+
+  if(!rows.length){ host.innerHTML=ctl+'<div class="lad-empty">No models for this choice. Try another type or shop.</div>'; ladBind(host); return; }
+
+  // summary cards: range per brand, and how much of the primary range each rival covers
+  const P=by[LAD.primary];
+  const sum=chosen.map(b=>{ const L=by[b]; if(!L.length) return `<div class="lad-s"><div class="t"><i style="background:${col(b)}"></i>${esc(b)}</div><b>–</b><span>no models here</span></div>`;
+    const a=L[0].price, z=L[L.length-1].price;
+    let extra=`${L.length} model${L.length>1?"s":""}`;
+    if(b!==LAD.primary && P.length){ const inside=P.filter(r=>r.price>=a && r.price<=z).length; extra+=` · covers ${inside} of your ${P.length} price points`; }
+    else if(P.length>1){ const gaps=P.slice(1).map((r,i)=>r.price-P[i].price), big=Math.max(...gaps); extra+=` · biggest jump ${ladEur(big)}`; }
+    return `<div class="lad-s"><div class="t"><i style="background:${col(b)}"></i>${esc(b)}</div><b>${ladEur(a)} – ${ladEur(z)}</b><span>${extra}</span></div>`; }).join("");
+
+  // range lanes on one price axis
+  const ov=P.length? [P[0].price, P[P.length-1].price] : null;
+  const lanes=chosen.map(b=>{ const L=by[b]; if(!L.length) return `<div class="lad-lane"><span class="nm" style="color:${col(b)}">${esc(b)}</span><div class="lad-track"></div></div>`;
+    const a=L[0].price, z=L[L.length-1].price;
+    const o=(b!==LAD.primary && ov)? [Math.max(a,ov[0]), Math.min(z,ov[1])] : null;
+    return `<div class="lad-lane"><span class="nm" style="color:${col(b)}">${esc(b)}</span><div class="lad-track">
+      ${o&&o[1]>o[0]?`<span class="lad-overlap" style="left:${X(o[0])}%;width:${X(o[1])-X(o[0])}%"></span>`:""}
+      <span class="lad-range" style="left:${X(a)}%;width:${Math.max(.6,X(z)-X(a))}%;background:${col(b)}"></span>
+      ${L.map(r=>`<span class="lad-dot" style="left:${X(r.price)}%;background:${col(b)}" data-model="${esc(String(f.id(r.p)))}" data-tip="${esc(modelTitle(f.name(r.p),40))}|${ladEur(r.price)}"></span>`).join("")}
+    </div></div>`; }).join("");
+  const ticks=[]; for(let v=x0; v<=x1+1e-6; v+=step) ticks.push(v);
+  const axis=`<div class="lad-axis"><i></i><div>${ticks.map((v,i)=>`<span style="left:${X(v)}%;${i===0?"transform:none":i===ticks.length-1?"transform:translateX(-100%)":""}">${ladEur(v)}</span>`).join("")}</div></div>`;
+
+  // the ladder: every model as a step, rivals interleaved
+  const lastOf={};
+  const steps=rows.map((r,k)=>{ const c=col(r.b), x=X(r.price), prev=lastOf[r.b]; lastOf[r.b]=r;
+    const gap = prev? `<span class="gap" style="left:${(X(prev.price)+x)/2}%">+${ladEur(r.price-prev.price)}</span>` : "";
+    const riser = prev? `<span class="riser" style="left:${X(prev.price)}%;width:${Math.max(0,x-X(prev.price))}%"></span>` : "";
+    return `<div class="lad-step${rows.length<=120?" in":""}${r.b===LAD.primary?" lead":""}" style="--c:${c};--k:${Math.min(k,60)}" data-model="${esc(String(f.id(r.p)))}">
+      <div class="lad-pr">${ladEur(r.price)}<small>${r.shops} shop${r.shops>1?"s":""}</small></div>
+      <div class="lad-rail">${riser}${gap}<span class="pt" style="left:${x}%"></span></div>
+      <div class="lad-info"><span class="b" style="background:${c};color:${document.documentElement.dataset.theme==="dark"?"#051311":"#fff"}">${esc(r.b)}</span><span class="m">${esc(modelTitle(f.name(r.p),34))}</span>${ladSpecs(r.p)}${r.tech&&r.tech.length?techChipsHTML(r.tech.slice(0,4)):""}</div>
+    </div>`; }).join("");
+
+  // staircase: one card per model (photo, price, 3 key specs), each lifted by its price
+  const rankOf=new Map(rows.map((r,i)=>[r,i])), H=Math.min(190, 30+rows.length*6);
+  const lift=(v,r)=> Math.round(0.6*(hi>lo?(v-lo)/(hi-lo):0)*H + 0.4*(rows.length>1?rankOf.get(r)/(rows.length-1):0)*H);
+  const three=html=>(html.match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("");
+  const cardHTML=(r,k,stair)=>{ const c=col(r.b), img=f.image(r.p);
+    const next=stair? rows.slice(k+1).find(x=>x.b===r.b) : null;
+    return `<div class="lad-card${rows.length<=80?" in":""}" style="--c:${c};--k:${Math.min(k,40)};${stair?`margin-bottom:${lift(r.price,r)}px`:""}" data-model="${esc(String(f.id(r.p)))}">
+      <div class="img">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="ph">${esc(r.b[0]||"?")}</span>`}</div>
+      <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${r.shops} shop${r.shops>1?"s":""}</span>
+      <div class="nm"><b>${esc(r.b)}</b>${esc(modelTitle(f.name(r.p),40).replace(new RegExp("^"+r.b+"\\s*","i"),""))}</div>
+      <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML(r.tech.slice(0,3))}</div>`:""}</div>
+      ${next&&chosen.length===1?`<span class="jump">+${ladEur(next.price-r.price)}</span>`:""}</div>`; };
+  const cards=rows.map((r,k)=>cardHTML(r,k,true)).join("");
+  // price shelves: one row per price band, cheapest band first, every brand side by side
+  const bandStep=[50,100,200,250,500,1000,2000].find(w=>(hi-lo)/w<=15)||5000;
+  const b0=Math.floor(lo/bandStep)*bandStep, shelves=[];
+  for(let a=b0; a<=hi; a+=bandStep){ const inBand=rows.filter(r=>r.price>=a && r.price<a+bandStep); shelves.push({a, z:a+bandStep, rows:inBand}); }
+  const cardIdx=new Map(rows.map((r,i)=>[r,i]));
+  // consecutive empty bands collapse into one thin line
+  const merged=[]; shelves.forEach(sh=>{ const last=merged[merged.length-1];
+    if(!sh.rows.length && last && !last.rows.length) last.z=sh.z; else merged.push({...sh}); });
+  const shelfHTML=merged.map(sh=>{
+    if(!sh.rows.length) return `<div class="lad-shelf empty"><div class="lad-band"><div class="rng">${ladEur(sh.a)}–${ladEur(sh.z)}</div></div><div class="lad-shelf-row"><span class="lad-none">No models from these brands in this range</span></div></div>`;
+    const counts=chosen.map(b=>[b, sh.rows.filter(r=>r.b===b).length]);
+    const mineN=counts[0][1], rivalsN=counts.slice(1).reduce((t,c)=>t+c[1],0);
+    const flag= chosen.length>1 && sh.rows.length ? (mineN && !rivalsN? `<span class="lad-flag alone">ONLY ${esc(LAD.primary.toUpperCase())}</span>` : (!mineN && rivalsN? `<span class="lad-flag gap">NO ${esc(LAD.primary.toUpperCase())} HERE</span>`:"")) : "";
+    const cardsIn=sh.rows.map(r=>cardHTML(r, cardIdx.get(r))).join("");
+    return `<div class="lad-shelf${sh.rows.length?"":" empty"}"><div class="lad-band"><div class="rng">${ladEur(sh.a)}–${ladEur(sh.z)}</div>
+      <div class="cnt">${counts.map(([b,n])=>`<span><i style="background:${col(b)}"></i>${esc(b)} <b>${n}</b></span>`).join("")}</div>${flag}</div>
+      <div class="lad-shelf-row">${cardsIn||'<span class="lad-none">No models in this band</span>'}</div></div>`; }).join("");
+  const body = LAD.view==="shelves" ? `<div class="lad-shelves">${shelfHTML}</div>`
+    : LAD.view==="stairs"
+    ? `<div class="lad-stairs"><div class="lad-st-row">${cards}<svg class="lad-edge" aria-hidden="true"></svg></div><span class="lad-base"></span></div>`
+    : `<div class="lad-steps"><div class="lad-head"><span style="text-align:right">Price</span><span>Step</span><span>Model · key specs</span></div>${steps}</div>`;
+  host.innerHTML=ctl+`<div class="lad-sum">${sum}</div><div class="lad-lanes">${lanes}${axis}</div>${body}`;
+  ladBind(host);
+  if(LAD.view==="stairs") requestAnimationFrame(()=>ladEdge(host, chosen.map(col), chosen));
+}
+/* the stair edge: one stepped line per brand along the bottoms of its cards */
+function ladEdge(host, cols, chosen){
+  const row=host.querySelector(".lad-st-row"), svg=host.querySelector(".lad-edge"); if(!row||!svg) return;
+  const W=row.scrollWidth, Ht=row.scrollHeight; svg.setAttribute("width",W); svg.setAttribute("height",Ht); svg.setAttribute("viewBox",`0 0 ${W} ${Ht}`);
+  const per={}; row.querySelectorAll(".lad-card").forEach(c=>{ const b=c.querySelector(".nm b")?.textContent||""; (per[b]=per[b]||[]).push({x:c.offsetLeft, w:c.offsetWidth, y:c.offsetTop+c.offsetHeight+6}); });
+  svg.innerHTML=chosen.map((b,i)=>{ const L=per[b]; if(!L||!L.length) return "";
+    let d=`M${L[0].x} ${L[0].y} H${L[0].x+L[0].w}`; for(let k=1;k<L.length;k++){ d+=` H${L[k].x} V${L[k].y} H${L[k].x+L[k].w}`; }
+    return `<path d="${d}" style="color:${cols[i]};stroke:${cols[i]}"/>`; }).join("");
+}
+function ladBind(host){
+  host.querySelector("#ladPrimary")?.addEventListener("change",e=>{ LAD.primary=e.target.value; LAD.type="auto"; renderLadder(); });
+  host.querySelector("#ladType")?.addEventListener("change",e=>{ LAD.type=e.target.value; renderLadder(); });
+  host.querySelector("#ladSite")?.addEventListener("change",e=>{ LAD.site=e.target.value; renderLadder(); });
+  host.querySelector("#ladTech")?.addEventListener("change",e=>{ LAD.tech=e.target.value; renderLadder(); });
+  host.querySelector("#ladAdd")?.addEventListener("change",e=>{ if(e.target.value){ LAD.compare.push(e.target.value); renderLadder(); } });
+  host.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{ LAD.view=b.dataset.view; renderLadder(); }));
+  host.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",ev=>{ ev.stopPropagation(); LAD.compare=LAD.compare.filter(x=>x!==b.dataset.rm); renderLadder(); }));
+  const tip=document.getElementById("ladTip");
+  host.querySelectorAll(".lad-dot").forEach(d=>{
+    d.addEventListener("pointerenter",()=>{ const [m,pr]=d.dataset.tip.split("|"); tip.innerHTML=`<b>${esc(m)}</b> · ${esc(pr)}`; const r=d.getBoundingClientRect();
+      tip.style.left=Math.min(innerWidth-290,Math.max(8,r.left-20))+"px"; tip.style.top=(r.top-40)+"px"; tip.style.opacity=1; });
+    d.addEventListener("pointerleave",()=>tip.style.opacity=0);
+  });
+}
 </script>
 </body>
 </html>
