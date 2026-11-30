@@ -1514,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-02-S62</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-02-S63</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -2525,10 +2525,19 @@ const MODEL_STOP = new Set(["LT","L","CM","ML","KG","DB","W","KWH","NO","FROST",
 // Latin words that can open a name but are never a brand (fallback brand guess)
 const NOT_A_BRAND = new Set(["MINI","BAR","MINIBAR","COMBI","SIDE","BY","FRENCH","DOOR","DUAL","LED",
   "WIFI","NEW","SET","TOP","FRONT","BUILT","IN","INOX","NO","FROST","SMART","PRO","PLUS"]);
+/* The brand named in a product name: a known brand as a whole word, the one
+   nearest the start (so "Morris MRS31252LG" is Morris, not LG from the code). */
+let _brandRe=null, _brandReN=-1;
+function brandIn(up){
+  if(_brandReN!==BRANDS.length){ _brandRe=BRANDS.map(b=>[b,new RegExp("(?<![A-Z0-9])"+b.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(?![A-Z0-9])")]); _brandReN=BRANDS.length; }
+  let best="", at=1e9;
+  for(const [b,re] of _brandRe){ const m=re.exec(up); if(m && (m.index<at || (m.index===at && b.length>best.length))){ best=b; at=m.index; } }
+  return best;
+}
 function extractModel(name){
   if(!name) return {brand:"", code:"", series:[], label:""};
   const up = deGreek(name.toUpperCase());
-  let brand = BRANDS.find(b => up.includes(b)) || "", shown = "";
+  let brand = brandIn(up), shown = "";
   // Brand not on the list (e.g. "IndelB Breeze T40 DX"): take the first Latin
   // word of the name, kept only if a model code follows it.
   if(!brand){

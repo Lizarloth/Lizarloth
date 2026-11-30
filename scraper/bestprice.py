@@ -53,13 +53,25 @@ _UNITS = {"LT", "L", "CM", "ML", "KG", "DB", "W", "KWH"}
 _GREEK = re.compile("[Ͱ-Ͽἀ-῿]")
 
 
+def _brand_in(up, brands):
+    """The brand named in an (upper-case) product name: a known brand as a whole
+    word, the one nearest the start, so "MORRIS MRS31252LG" is Morris and not
+    LG from the code. Returns (brand, position)."""
+    best, at = "", -1
+    for b in brands:
+        m = re.search(r"(?<![A-Z0-9])" + re.escape(b) + r"(?![A-Z0-9])", up)
+        if m and (at < 0 or m.start() < at or (m.start() == at and len(b) > len(best))):
+            best, at = b, m.start()
+    return best, at
+
+
 def extract_model(name):
     """(brand, normalized code) from a product name."""
     if not name:
         return "", ""
     up = str(name).upper().translate(_LOOKALIKE)
-    brand = next((b for b in _BRANDS if b in up), "")
-    rest = up[up.index(brand) + len(brand):] if brand else up
+    brand, at = _brand_in(up, _BRANDS)
+    rest = up[at + len(brand):] if brand else up
     tokens = [t for t in re.sub(r"[^\w ]+", " ", rest).replace("_", " ").split() if t]
     code = []
     for i, t in enumerate(tokens):
