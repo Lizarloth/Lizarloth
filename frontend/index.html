@@ -8925,7 +8925,7 @@ function renderLadder(){
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
     ${LAD.compare.length<3&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
-    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="shelves" aria-pressed="${LAD.view==="shelves"}">Price shelves</button><button data-view="stairs" aria-pressed="${LAD.view==="stairs"}">Staircase</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button></div></div>`;
+    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="shelves" aria-pressed="${LAD.view==="shelves"}">Price bands</button><button data-view="stairs" aria-pressed="${LAD.view==="stairs"}">Staircase</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button></div></div>`;
 
   if(!rows.length){ host.innerHTML=ctl+'<div class="lad-empty">No models for this choice. Try another type or shop.</div>'; ladBind(host); return; }
 
