@@ -28,7 +28,9 @@ handing over commands where possible.
 
 ## What the dashboard has
 
-Overview tab: Price index (own brands vs same-spec rivals), Shelf share by
+Overview tab: Price index (own brands vs same-spec rivals), Assortment ladder
+(a brand's models by price band, staircase or list, with photos, specs and
+technologies; up to 3 rival brands; technology filter), Shelf share by
 retailer and week, Range gaps (spec segments rivals cover and we don't).
 Signals tab: Promo frequency (incl. Plaisio, from price history).
 Exports: Daily brief Excel (My models, Price changes, Stock issues, New listings,
@@ -51,7 +53,8 @@ reduced-motion.
 - Cloud sessions cannot reach this PC's folders (Remote Control on this Windows
   install doesn't offer them), so PC-side checks happen in a session started here.
 
-## Sign-in and access (built 1 Dec 2026, not yet live)
+## Sign-in and access (built 1 Dec 2026, held back: restore with `git revert` of the
+## commit "Ship the assortment ladder alone" on the working branch)
 
 - `backend/auth.py`: Google or 6-digit email-code sign-in. New people are
   `pending` and see the demo; admins approve them on the Access page (`#access`).
@@ -63,8 +66,6 @@ reduced-motion.
   `GOOGLE_CLIENT_ID` (Google Cloud > OAuth client, type Web, authorised origin
   https://pricedge.com), and for email codes `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
   `SMTP_PASS`, `MAIL_FROM` (Gmail: smtp.gmail.com, 587, an App Password).
-- Assortment ladder page (`#<dept>/ladder`): a brand's models as price steps with key
-  specs; up to 3 rival brands interleaved, with range lanes and overlap counts.
 
 ## Working rules
 

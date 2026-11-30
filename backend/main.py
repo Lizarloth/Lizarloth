@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 import json
 import os
 
-from database import (SessionLocal, init_db, get_db, Product, PriceHistory, Alert, Srp, ProductMatch, MatchOverride,
+from database import (init_db, get_db, Product, PriceHistory, Alert, Srp, ProductMatch, MatchOverride,
                       MatchSuggestion, MarketStat, Review)
 # The scraper module stays on the local PC by design — retailer sites flag
 # datacenter IPs, so all scraping runs from a residential connection via
@@ -38,8 +38,6 @@ except ImportError:
     def scrape_url(url):
         return {}
 from alerts import check_and_alert
-import auth
-import demo
 from exports import (
     export_price_history_csv,
     export_alerts_csv,
@@ -77,44 +75,26 @@ if not DASHBOARD_API_KEY:
           "Set the API_KEY environment variable to enable authentication.", flush=True)
 
 
-# Open without a key: sign-in itself, and the anonymised demo catalogue.
-_OPEN_PREFIXES = ("/api/ingest/", "/api/auth/", "/api/demo/")
-
-
 @app.middleware("http")
 async def _require_api_key(request: Request, call_next):
-    """Every /api/* call needs the dashboard API key OR the session of a person
-    an admin has approved (see auth.py). /api/admin/* checks the admin role
-    itself, so it only needs to get past this gate."""
-    path = request.url.path
     if (
         DASHBOARD_API_KEY
         and request.method != "OPTIONS"                      # CORS preflight must pass
-        and path.startswith("/api/")
-        and not path.startswith(_OPEN_PREFIXES)              # runner uses X-Ingest-Token
+        and request.url.path.startswith("/api/")
+        and not request.url.path.startswith("/api/ingest/")  # runner uses X-Ingest-Token
     ):
         supplied = request.headers.get("X-API-Key") or request.query_params.get("api_key")
-        ok = supplied == DASHBOARD_API_KEY
-        if not ok:
-            su = auth.session_user(auth.bearer(request))
-            ok = bool(su and su[1] == "approved")
-            if su and not ok:
-                # signed in but not approved yet: say so, so the page can explain
-                return JSONResponse({"detail": "Waiting for approval", "status": su[1]}, status_code=403,
-                                    headers={"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "*"})
-        if not ok:
+        if supplied != DASHBOARD_API_KEY:
             # This short-circuit bypasses CORSMiddleware (which sits INSIDE
             # this middleware in the stack), so the CORS header must be added
             # by hand: without it, browsers hide the 401 from cross-origin
-            # JavaScript and the dashboard can't show its sign-in screen.
+            # JavaScript and the dashboard can't show its API-key prompt —
+            # it reads as a network failure and falls back to demo data.
             return JSONResponse({"detail": "Invalid or missing X-API-Key"},
                                 status_code=401,
                                 headers={"Access-Control-Allow-Origin": "*",
                                          "Access-Control-Expose-Headers": "*"})
     return await call_next(request)
-
-
-app.include_router(auth.router)
 
 
 # ── Pydantic schemas ─────────────────────────────────────────────────────
@@ -505,18 +485,6 @@ def _fill_energy_from_matches(out, db):
             if p["category"] in _NO_ENERGY_LABEL or _energy_class(p["specs"]):
                 continue
             p["specs"] = {**(p["specs"] or {}), "Ενεργειακή κλάση": cls, "__energy_from": src}
-
-
-@app.get("/api/demo/products")
-def demo_products():
-    """Anonymised catalogue for demo mode (no key needed). See demo.py."""
-    def live():
-        db = SessionLocal()
-        try:
-            return list_products(db)
-        finally:
-            db.close()
-    return demo.cached(live)
 
 
 @app.get("/api/products/delisted")
