@@ -1514,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S67</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S68</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -4321,12 +4321,14 @@ function retailerTags(p, dept, kind){
 function derivePrograms(p, dept){ return retailerTags(p, dept, "progs"); }
 /* what sells first: the differentiators lead, convenience features trail */
 const TECH_RANK={
-  laundry:["Auto-dose","Heat pump","Steam","Inverter","Allergy care","AI","Auto-weighing","Add garment","Anti-stain","Silent","WiFi","Smart","App control","Quick wash","Half load"],
-  cooling:["Total No Frost","No Frost","Inverter","Multi airflow","Fresh zone","Convertible","Water dispenser","Ice maker","Quick freeze","Quick cool","AI","WiFi","Smart","App control","Antibacterial","Anti-fingerprint"],
-  cooking:["Pyrolytic","Steam","Air fry","Induction","Flex zone","Hood-in-hob","Hydrolytic","Catalytic","Food probe","Telescopic rails","Booster","Multi-level cooking","WiFi","Smart","App control","Soft close"],
-  dishwashing:["Auto-dose","Auto-open drying","Zeolite drying","Third rack","Inverter","Steam","Detergent detection","AquaStop","Aqua Stop","Aqua Sensor","WiFi","Smart","App control","Half load"],
+  laundry:["Auto-dose","Heat pump","Steam","Inverter","Allergy care","AI","Auto-weighing","Add garment","Anti-stain","Silent","Connected","Quick wash","Half load"],
+  cooling:["Total No Frost","No Frost","Inverter","Multi airflow","Fresh zone","Convertible","Water dispenser","Ice maker","Quick freeze","Quick cool","AI","Connected","Antibacterial","Anti-fingerprint"],
+  cooking:["Pyrolytic","Steam","Air fry","Induction","Flex zone","Hood-in-hob","Hydrolytic","Catalytic","Food probe","Telescopic rails","Booster","Multi-level cooking","Connected","Soft close"],
+  dishwashing:["Auto-dose","Auto-open drying","Zeolite drying","Third rack","Inverter","Steam","Detergent detection","AquaStop","Aqua Stop","Aqua Sensor","Connected","Half load"],
 };
-const TECH_MINOR=new Set(["Touch display","Touch control","Delay start","Child lock","Time remaining display","LED lighting","Reversible door","Holiday mode","Door alarm","Residual heat indicator","Filter saturation indicator","Auto shut-off","Deep tray","Water protection","Condenser","Bluetooth","Grill"]);
+const TECH_MINOR=new Set(["Touch display","Touch control","Delay start","Child lock","Time remaining display","LED lighting","Reversible door","Holiday mode","Door alarm","Residual heat indicator","Filter saturation indicator","Auto shut-off","Deep tray","Water protection","Condenser","Grill"]);
+const _CONN=new WeakMap();   // product -> how it connects ("Wi-Fi + Bluetooth")
+function connectedVia(p){ return _CONN.get(p)||""; }
 const TECH_CANON={antibacterial:"Antibacterial", wifi:"WiFi", ledlighting:"LED lighting", nofrost:"No Frost", totalnofrost:"Total No Frost"};
 function deriveTech(p, dept){
   const H = techHay(p);
@@ -4342,11 +4344,19 @@ function deriveTech(p, dept){
   const key=t=>String(t).toLowerCase().replace(/[^a-z0-9α-ω]/g,"");
   const seen = new Set(out.map(key));
   for(const t of retailerTags(p, dept, "tech")){ const k=key(t); if(!seen.has(k)){ seen.add(k); out.push(TECH_CANON[k]||t); } }
-  const list=[...new Map(out.map(t=>[key(t),TECH_CANON[key(t)]||t])).values()];
+  let list=[...new Map(out.map(t=>[key(t),TECH_CANON[key(t)]||t])).values()];
+  // Wi-Fi, Bluetooth and the brands' apps are one question for a buyer: is it connected?
+  const via=[];
+  if(list.some(t=>/^wi-?fi$/i.test(t)) || /WI-?FI\b|WIFI/.test(H)) via.push("Wi-Fi");
+  if(list.some(t=>/bluetooth|^ble$/i.test(t)) || /BLUETOOTH|\bBLE\b/.test(H)) via.push("Bluetooth");
+  if(/\bNFC\b/.test(H)) via.push("NFC");
+  if(list.some(t=>/^app control$/i.test(t)) || /HOMEWHIZ|THINQ|SMARTTHINGS|HOME ?CONNECT|MIELE ?@ ?HOME|MY ?AEG|6TH SENSE LIVE|HOOVER ?WIZARD|HON ?APP|SIMPLY-?FI|APP CONTROL|ΕΦΑΡΜΟΓ/.test(H)) via.push("app");
+  list=list.filter(t=>!/^(wi-?fi|bluetooth|ble|nfc|app control|smart)$/i.test(t));
+  if(via.length){ list.push("Connected"); _CONN.set(p, via.join(" + ")); } else _CONN.delete(p);
   const order=TECH_RANK[dept]||[], rank=t=> TECH_MINOR.has(t)? 200 : (order.indexOf(t)+1 || 100);
   return list.sort((a,b)=>rank(a)-rank(b));
 }
-function techChipsHTML(list){ return list.map(t=>`<span class="tech-chip">${esc(t)}</span>`).join(""); }
+function techChipsHTML(list, p){ return list.map(t=>`<span class="tech-chip${t==="Connected"?" conn":""}"${t==="Connected"&&p&&connectedVia(p)?` title="Connects via ${esc(connectedVia(p))}"`:""}>${esc(t==="Connected"&&p&&connectedVia(p)?"Connected · "+connectedVia(p):t)}</span>`).join(""); }
 
 function coolSpecChips(n){
   const out=[];
@@ -8889,6 +8899,7 @@ let _ph=0,_pl=0;
 .lad-shelf-row .lad-none{align-self:center;color:var(--ink-faint);font-size:13px}
 .lad-card .tc{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .lad-card .tc .tech-chip{font-size:10px;padding:1px 6px}
+.tech-chip.conn{white-space:nowrap}
 .lad-tech-sel{max-width:220px}
 .lad-card.dim,.lad-pt.dim{opacity:.22;filter:grayscale(.7)}
 .lad-card.hl{box-shadow:0 0 0 2px var(--aqua),0 0 26px -6px var(--aqua)}
@@ -9061,7 +9072,7 @@ function renderLadder(){
       <div class="img">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="ph">${esc(r.b[0]||"?")}</span>`}</div>
       <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${r.shops} shop${r.shops>1?"s":""}</span>
       <div class="nm"><b>${esc(r.b)}</b>${esc(modelTitle(f.name(r.p),40).replace(new RegExp("^"+r.b+"\\s*","i"),""))}</div>
-      <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML((LAD.hl!=="none"&&r.tech.includes(LAD.hl)?[LAD.hl,...r.tech.filter(t=>t!==LAD.hl)]:r.tech).slice(0,3))}</div>`:""}</div>
+      <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML((LAD.hl!=="none"&&r.tech.includes(LAD.hl)?[LAD.hl,...r.tech.filter(t=>t!==LAD.hl)]:r.tech).slice(0,3), r.p)}</div>`:""}</div>
       ${next&&chosen.length===1?`<span class="jump">+${ladEur(next.price-r.price)}</span>`:""}</div>`; };
   const cards=rows.map((r,k)=>cardHTML(r,k,true)).join("");
   // price shelves: one row per price band, cheapest band first, every brand side by side
