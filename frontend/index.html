@@ -1514,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S65</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S66</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -4269,9 +4269,11 @@ const TECH_RULES_DISH = [
   ["Inverter", /INVERTER|ΙΝΒΕΡΤΕΡ/],
   ["Aqua Stop", /AQUA ?STOP|AQUASTOP/],
 ];
+/* a spec row that answers "no" ("Inverter: Όχι", "Ατμός: -") must not count as having it */
+const TECH_NO = /^\s*(όχι|οχι|no|false|none|χωρίς|χωρις|δεν\b.*|-|–|—|0)\s*$/i;
 function techHay(p){
   const specs = f.specs(p) || {};
-  const blob = f.name(p) + " " + Object.entries(specs).map(([k,v])=>k+" "+v).join(" ");
+  const blob = f.name(p) + " " + Object.entries(specs).filter(([k,v])=>!TECH_NO.test(String(v??""))).map(([k,v])=>k+" "+v).join(" ");
   return blob.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
 }
 /* Retailer-supplied technology / program tags (runner: scraper/features.py,
