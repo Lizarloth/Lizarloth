@@ -8864,8 +8864,9 @@ let _ph=0,_pl=0;
 .lad-pt .ph{width:46px;height:46px;border-radius:11px;background:#fff;border:3px solid var(--c);display:grid;place-items:center;overflow:hidden;box-shadow:0 6px 16px -8px rgba(0,0,0,.6),0 0 12px -4px var(--c)}
 .lad-pt .ph img{max-width:90%;max-height:90%;object-fit:contain}
 .lad-pt .ph .x{font:700 15px 'Bricolage Grotesque',sans-serif;color:#B9B2A4}
-.lad-pt .ec{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:5px;font:800 10.5px/18px 'Hanken Grotesk',sans-serif;text-align:center;color:#10210F;box-shadow:0 0 0 2px var(--frost)}
-.lad-pt .lb{display:block;margin-top:3px;text-align:center;font:600 10.5px 'JetBrains Mono',monospace;color:var(--ink-soft);white-space:nowrap}
+.lad-pt .ec{position:absolute;top:-7px;right:-9px;min-width:18px;white-space:nowrap;height:18px;padding:0 4px;border-radius:5px;font:800 10.5px/18px 'Hanken Grotesk',sans-serif;text-align:center;color:#10210F;box-shadow:0 0 0 2px var(--frost)}
+.lad-pt .lb{display:block;margin:3px -12px 0;text-align:center;line-height:1.25;font:600 10.5px 'JetBrains Mono',monospace;color:var(--ink-soft);white-space:nowrap}
+.lad-pt .lb small{display:block;font-size:9.5px;color:var(--ink-faint)}
 .lad-xaxis{position:relative;height:40px;margin-top:4px}
 .lad-xaxis span{position:absolute;top:6px;transform:translateX(-50%);font:500 11.5px 'JetBrains Mono',monospace;color:var(--ink-faint);white-space:nowrap}
 .lad-xaxis b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font:500 12px 'Hanken Grotesk',sans-serif;color:var(--ink-soft);white-space:nowrap}
@@ -8895,7 +8896,7 @@ let _ph=0,_pl=0;
    one shop), with key specs. Up to three more brands interleave so you can
    see where ranges overlap and where a brand stands alone.
    ========================================================= */
-const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", mapRows:null, mapCol:"brand", mapLabel:"spec", hidden:new Set()};
+const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
 const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF","#B7E35A","#C79BFF"];
 const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4","#5E8E1E","#7B4FC4"];
 function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
@@ -8915,7 +8916,7 @@ const ladEur=v=>"€"+Math.round(v).toLocaleString("el-GR");
 function renderLadder(){
   const host=document.getElementById("ladder"); if(!host) return;
   const all=deptList().filter(p=>f.price(p)>0 && !isClearance(p));
-  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; LAD.mapRows=null; LAD.hidden=new Set(); }
+  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
   document.getElementById("ladTitle").textContent="Assortment ladder · "+({cooling:"Cooling",laundry:"Laundry",cooking:"Cooking",dishwashing:"Dishwashing"}[state.dept]||"");
   if(!all.length){ host.innerHTML='<div class="lad-empty">No products in this department yet.</div>'; return; }
   // brand counts (whole department) for the pickers
@@ -8933,7 +8934,7 @@ function renderLadder(){
   if(LAD.site!=="any") pool=pool.filter(p=>normSite(f.site(p))===LAD.site);
   // one step per model: best price across shops (benchDedupe keeps the cheapest offer)
   const rows=benchDedupe(pool.filter(p=>chosen.includes(ladBrand(p))))
-    .map(r=>({p:r.p, shops:1+r.others.length, b:ladBrand(r.p), price:f.price(r.p)}))
+    .map(r=>({p:r.p, others:r.others, shops:1+r.others.length, b:ladBrand(r.p), price:f.price(r.p)}))
     .filter(r=>chosen.includes(r.b)).sort((a,b)=>a.price-b.price);
   rows.forEach(r=>{ try{ r.tech=deriveTech(r.p, state.dept); }catch(_){ r.tech=[]; } });
   const techCount={}; rows.forEach(r=>r.tech.forEach(t=>techCount[t]=(techCount[t]||0)+1));
@@ -9045,13 +9046,35 @@ function ladEdge(host, cols, chosen){
 /* ---------- price map: price across, a spec down, real photos as markers ---------- */
 const LAD_SITE_COL={kotsovolos:"#E8473F",plaisio:"#3F7FE0",public:"#F08A2C"};
 function ladEnergy(p){ try{ const n= state.dept==="laundry"?laundryNorm(p) : state.dept==="cooking"?cookingNorm(p) : state.dept==="dishwashing"?dishNorm(p) : normalize(p); return n&&n.energy? String(n.energy) : null; }catch(_){ return null; } }
+/* depth in cm: the shops write sizes in different orders (Kotsovolos H x W x D,
+   Public W x D x H, sometimes in mm); borrow from the same model at another shop */
+function ladDepthOf(p){
+  const raw=String((f.specs(p)||{})["Διαστάσεις"]||""); if(!raw) return null;
+  let n=(raw.replace(/,/g,".").match(/\d+(?:\.\d+)?/g)||[]).map(Number); if(n.length<3) return null;
+  if(Math.max(...n)>300) n=n.map(v=>v/10);
+  n=n.slice(0,3);
+  // the largest number is the height (~85 cm); of the other two, both shops list
+  // width before depth (Kotsovolos H x W x D, Public W x D x H)
+  const hi=n.indexOf(Math.max(...n)); if(n[hi]<70) return null;
+  const rest=n.filter((_,i)=>i!==hi), d=rest[1];
+  return d && d>=25 && d<=75 ? Math.round(d*10)/10 : null;
+}
+function ladDepth(r){ for(const p of [r.p, ...(r.others||[])]){ const d=ladDepthOf(p); if(d) return d; } return null; }
+function ladCapText(p){
+  try{
+    if(state.dept==="laundry"){ const n=laundryNorm(p), k=n.type==="dryer"?n.dry_kg:n.wash_kg; return k? k+"kg" : null; }
+    if(state.dept==="dishwashing"){ const n=dishNorm(p); return n.settings? n.settings+"s" : null; }
+    if(state.dept==="cooling"){ const c=normalize(p).capacity; return c? Math.round(c)+"L" : null; }
+  }catch(_){}
+  return null;
+}
 function ladRowDims(){
   const num=(v,unit,step)=>v==null||isNaN(v)?null:{k:Math.round(v/step)*step, t:(Math.round(v/step)*step)+unit};
   const energy=["energy","Energy class",p=>{ const e=ladEnergy(p); return e?{k:100-"ABCDEFG".indexOf(e[0])*10+(e.length-1),t:e}:null; }];
   const type=["type","Type",p=>{ const t=ladType(p); return t?{k:ladTypeLabel(t),t:ladTypeLabel(t)}:null; }];
   if(state.dept==="laundry") return [
     ["kg","Capacity",p=>{ const n=laundryNorm(p); return num(n.type==="dryer"?n.dry_kg:n.wash_kg,"kg",1); }], energy,
-    ["rpm","Spin speed",p=>num(laundryNorm(p).rpm," rpm",200)], type];
+    ["rpm","Spin speed",p=>num(laundryNorm(p).rpm," rpm",200)], ["depth","Depth",(p,r)=>{ const d=r?ladDepth(r):ladDepthOf(p); return d? (d<50?{k:1,t:"Slim < 50 cm"}:d<58?{k:2,t:"50–57 cm"}:{k:3,t:"58 cm +"}) : null; }], type];
   if(state.dept==="dishwashing") return [["settings","Place settings",p=>num(dishNorm(p).settings," sets",1)], energy, type];
   if(state.dept==="cooking") return [type, energy, ["width","Width",p=>num(cookingNorm(p).width," cm",10)]];
   return [["cap","Capacity",p=>num(normalize(p).capacity," L",50)], energy, type, ["width","Width",p=>num(normalize(p).width," cm",5)]];
@@ -9059,6 +9082,12 @@ function ladRowDims(){
 function ladMapHTML(rows, chosen, col, host){
   const dims=ladRowDims(); if(!LAD.mapRows || !dims.find(d=>d[0]===LAD.mapRows)) LAD.mapRows=dims[0][0];
   const dim=dims.find(d=>d[0]===LAD.mapRows);
+  const lau=state.dept==="laundry";
+  if(!LAD.mapCorner) LAD.mapCorner= lau? "cap" : "energy";
+  if(!LAD.mapLabel) LAD.mapLabel= lau? "pricedepth" : "spec";
+  const badge=r=>{ if(LAD.mapCorner==="none") return null;
+    if(LAD.mapCorner==="cap"){ const t=ladCapText(r.p); return t?{t, bg:"#E9EEF0"}:null; }
+    const e=ladEnergy(r.p); return e?{t:e, bg:L_EC[e[0]]||"#94A3B8"}:null; };
   const colourOf=r=> LAD.mapCol==="shop" ? (LAD_SITE_COL[normSite(f.site(r.p))]||"#888") : LAD.mapCol==="energy" ? (L_EC[(ladEnergy(r.p)||"?")[0]]||"#94A3B8") : col(r.b);
   const keyOf=r=> LAD.mapCol==="shop" ? normSite(f.site(r.p)) : LAD.mapCol==="energy" ? ((ladEnergy(r.p)||"?")[0]) : r.b;
   const legendKeys= LAD.mapCol==="shop" ? ["kotsovolos","plaisio","public"] : LAD.mapCol==="energy" ? ["A","B","C","D","E","F","G"] : chosen;
@@ -9068,7 +9097,7 @@ function ladMapHTML(rows, chosen, col, host){
   const usedKeys=new Set(rows.map(keyOf));
   // rows of the map, biggest / best at the top
   const groups=new Map();
-  vis.forEach(r=>{ const v=dim[2](r.p)||{k:-1e9,t:"Not stated"}; if(!groups.has(v.t)) groups.set(v.t,{k:v.k,t:v.t,items:[]}); groups.get(v.t).items.push(r); });
+  vis.forEach(r=>{ const v=dim[2](r.p,r)||{k:-1e9,t:"Not stated"}; if(!groups.has(v.t)) groups.set(v.t,{k:v.k,t:v.t,items:[]}); groups.get(v.t).items.push(r); });
   const G=[...groups.values()].sort((a,b)=> typeof a.k==="string"||typeof b.k==="string" ? String(a.k).localeCompare(String(b.k)) : b.k-a.k);
   const prices=vis.map(r=>r.price); if(!prices.length) return `<div class="lad-empty">Nothing to show. Turn a colour back on above.</div>`;
   const lo=Math.min(...prices), hi=Math.max(...prices);
@@ -9077,25 +9106,28 @@ function ladMapHTML(rows, chosen, col, host){
   const X=v=>(v-x0)/(x1-x0)*100;
   // the map widens with the number of models (scroll sideways), so busy rows stay readable
   const mapW=Math.max(680, host.clientWidth||900, Math.min(2600, vis.length*24));
-  const W=mapW-114, near=56/W*100;   // two photos closer than ~56px would overlap
-  const label=(r,g)=> LAD.mapLabel==="price"? ladEur(r.price) : LAD.mapLabel==="model"? (extractModel(f.name(r.p)).code||"").slice(0,10) : LAD.mapLabel==="none"? "" : g.t;
+  const W=mapW-114, near=(LAD.mapLabel==="pricedepth"||LAD.mapLabel==="model"?66:56)/W*100;   // two photos closer than this would overlap
+  const label=(r,g)=> LAD.mapLabel==="price"? ladEur(r.price)
+    : LAD.mapLabel==="pricedepth"? (()=>{ const d=ladDepth(r); return ladEur(r.price)+"\n"+(d?`${d} cm`:"–"); })()
+    : LAD.mapLabel==="model"? (extractModel(f.name(r.p)).code||"").slice(0,10) : LAD.mapLabel==="none"? "" : g.t;
   const rowsHTML=G.map(g=>{
     // stagger photos that would overlap: up to 3 lanes inside the row
     const lanes=[-1e9,-1e9,-1e9,-1e9]; let maxLane=0;
     const pts=g.items.sort((a,b)=>a.price-b.price).map(r=>{ const x=X(r.price); let L=lanes.findIndex(last=>x-last>=near); if(L<0) L=lanes.indexOf(Math.min(...lanes)); lanes[L]=x; maxLane=Math.max(maxLane,L); return {r,x,L}; });
-    const H=92+maxLane*36;
+    const H=100+maxLane*44;
     return `<div class="lad-mrow" style="height:${H}px"><span class="rl">${esc(g.t)}<small>${g.items.length} model${g.items.length>1?"s":""}</small></span>
       ${pts.map(({r,x,L})=>{ const c=colourOf(r), e=ladEnergy(r.p), img=f.image(r.p);
         const tip=encodeURIComponent(`<b>${ladEur(r.price)}</b>${esc(r.b)} · ${esc(modelTitle(f.name(r.p),36))}<div style="color:var(--ink-soft);font-size:11.5px">${r.shops} shop${r.shops>1?"s":""} · ${esc(SITE_LABEL[normSite(f.site(r.p))]||"")} cheapest</div><div class="s">${(ladSpecs(r.p).match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("")}${r.tech&&r.tech.length?techChipsHTML(r.tech.slice(0,2)):""}</div>`);
-        return `<div class="lad-pt" style="--c:${c};left:${x}%;top:${10+L*36}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">
+        return `<div class="lad-pt" style="--c:${c};left:${x}%;top:${10+L*44}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">
           <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;x&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="x">${esc(r.b[0]||"?")}</span>`}</div>
-          ${e?`<span class="ec" style="background:${L_EC[e[0]]||"#94A3B8"}">${esc(e)}</span>`:""}<span class="lb">${esc(label(r,g))}</span></div>`; }).join("")}</div>`; }).join("");
+          ${(bd=>bd?`<span class="ec" style="background:${bd.bg}">${esc(bd.t)}</span>`:"")(badge(r))}<span class="lb">${esc(label(r,g)).replace("\n","<small>")}${label(r,g).includes("\n")?"</small>":""}</span></div>`; }).join("")}</div>`; }).join("");
   const ticks=[]; for(let v=x0; v<=x1+1e-6; v+=st) ticks.push(v);
   const opt=(v,t,sel)=>`<option value="${esc(v)}"${sel?" selected":""}>${esc(t)}</option>`;
   return `<div class="lad-mapctl">
       <div class="f"><label for="ladMapRows">Rows by</label><select id="ladMapRows">${dims.map(d=>opt(d[0],d[1],d[0]===LAD.mapRows)).join("")}</select></div>
       <div class="f"><label for="ladMapCol">Colour by</label><select id="ladMapCol">${opt("brand","Brand",LAD.mapCol==="brand")}${opt("shop","Cheapest shop",LAD.mapCol==="shop")}${opt("energy","Energy class",LAD.mapCol==="energy")}</select></div>
-      <div class="f"><label for="ladMapLabel">Label</label><select id="ladMapLabel">${opt("spec",dim[1],LAD.mapLabel==="spec")}${opt("price","Price",LAD.mapLabel==="price")}${opt("model","Model code",LAD.mapLabel==="model")}${opt("none","No label",LAD.mapLabel==="none")}</select></div></div>
+      <div class="f"><label for="ladMapCorner">Corner</label><select id="ladMapCorner">${opt("energy","Energy class",LAD.mapCorner==="energy")}${state.dept!=="cooking"?opt("cap",lau?"Capacity (kg)":state.dept==="dishwashing"?"Place settings":"Capacity (L)",LAD.mapCorner==="cap"):""}${opt("none","Nothing",LAD.mapCorner==="none")}</select></div>
+      <div class="f"><label for="ladMapLabel">Label</label><select id="ladMapLabel">${opt("spec",dim[1],LAD.mapLabel==="spec")}${opt("price","Price",LAD.mapLabel==="price")}${opt("pricedepth","Price · depth",LAD.mapLabel==="pricedepth")}${opt("model","Model code",LAD.mapLabel==="model")}${opt("none","No label",LAD.mapLabel==="none")}</select></div></div>
     <div class="lad-legend">${legendKeys.filter(k=>usedKeys.has(k)).map(k=>`<button data-hide="${esc(k)}" aria-pressed="${!LAD.hidden.has(k)}"><i style="background:${legCol(k)}"></i>${esc(legName(k))}</button>`).join("")}</div>
     <div class="lad-map"><div class="lad-map-in" style="width:${mapW}px">
       ${ticks.map(v=>`<span class="lad-vgrid" style="left:calc(92px + (100% - 114px) * ${X(v)/100})"></span>`).join("")}
@@ -9113,6 +9145,7 @@ function ladBind(host){
   host.querySelector("#ladMapRows")?.addEventListener("change",e=>{ LAD.mapRows=e.target.value; renderLadder(); });
   host.querySelector("#ladMapCol")?.addEventListener("change",e=>{ LAD.mapCol=e.target.value; renderLadder(); });
   host.querySelector("#ladMapLabel")?.addEventListener("change",e=>{ LAD.mapLabel=e.target.value; renderLadder(); });
+  host.querySelector("#ladMapCorner")?.addEventListener("change",e=>{ LAD.mapCorner=e.target.value; renderLadder(); });
   host.querySelectorAll("[data-hide]").forEach(b=>b.addEventListener("click",()=>{ const k=b.dataset.hide; LAD.hidden.has(k)?LAD.hidden.delete(k):LAD.hidden.add(k); renderLadder(); }));
   const mt=document.getElementById("ladMapTip");
   host.querySelectorAll(".lad-pt").forEach(d=>{
