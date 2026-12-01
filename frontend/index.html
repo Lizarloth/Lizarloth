@@ -9335,6 +9335,63 @@ function ladBind(host){
   .vs-card{grid-template-columns:1fr;padding:12px}.vs-card .img{height:100px}.vs-card .price{font-size:22px}.vs-card .model{font-size:14px}
   .vs-row{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr)}.vs-row .v{padding:8px 10px;font-size:13px}.vs-row .k{font-size:11px}
 }
+
+/* ---- poster: two big photos, spec bubbles pointing at them, price underneath ---- */
+.vp{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:stretch;margin:4px 0 22px;border-radius:26px;padding:26px 22px 22px;
+  background:radial-gradient(60% 70% at 25% 40%,color-mix(in srgb,var(--cobalt) 14%,transparent),transparent 70%),radial-gradient(60% 70% at 75% 40%,color-mix(in srgb,var(--aqua) 14%,transparent),transparent 70%),var(--frost);border:1px solid var(--line)}
+[data-theme="dark"] .vp{background:radial-gradient(55% 65% at 25% 42%,rgba(45,212,191,.13),transparent 70%),radial-gradient(55% 65% at 75% 42%,rgba(251,146,60,.12),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.01));border-color:rgba(255,255,255,.08)}
+.vp-side{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+.vp-head{text-align:center;margin-bottom:6px}
+.vp-brand{font:800 13px 'Bricolage Grotesque',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cobalt)}
+.vp-side.b .vp-brand{color:var(--aqua)}
+.vp-brand .mine{display:inline-block;margin-left:7px;font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:2px 6px;border-radius:5px;background:var(--cobalt-soft);color:var(--cobalt);vertical-align:2px}
+.vp-model{font:700 20px/1.2 'Bricolage Grotesque',sans-serif;margin-top:3px;overflow-wrap:anywhere}
+.vp-type{font-size:12.5px;color:var(--ink-soft);margin-top:2px}
+.vp-stage{position:relative;height:430px;margin:8px 0 4px}
+.vp-plate{position:absolute;top:22px;bottom:22px;width:50%;border-radius:28px;background:#fff;display:grid;place-items:center;overflow:hidden;cursor:pointer;
+  box-shadow:0 30px 60px -28px color-mix(in srgb,var(--cobalt) 70%,transparent),0 0 0 1px rgba(0,0,0,.04)}
+.vp-side.a .vp-plate{right:2%}.vp-side.b .vp-plate{left:2%;box-shadow:0 30px 60px -28px color-mix(in srgb,var(--aqua) 70%,transparent),0 0 0 1px rgba(0,0,0,.04)}
+.vp-plate img{max-width:86%;max-height:92%;object-fit:contain;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.vp-plate:hover img{transform:scale(1.04)}
+.vp-bub{position:absolute;width:41%;transform:translateY(-50%);padding:8px 12px;border-radius:14px;background:var(--frost);border:1px solid var(--line);box-shadow:var(--shadow);z-index:2}
+[data-theme="dark"] .vp-bub{background:rgba(18,24,28,.88);backdrop-filter:blur(6px);border-color:rgba(255,255,255,.1)}
+.vp-side.a .vp-bub{left:0}.vp-side.b .vp-bub{right:0;text-align:right}
+.vp-bub .k{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.vp-bub .v{font:700 16px/1.25 'Bricolage Grotesque',sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.vp-bub.win{border-color:color-mix(in srgb,var(--cobalt) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--cobalt) 30%,transparent),0 10px 28px -10px color-mix(in srgb,var(--cobalt) 70%,transparent)}
+.vp-side.b .vp-bub.win{border-color:color-mix(in srgb,var(--aqua) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--aqua) 30%,transparent),0 10px 28px -10px color-mix(in srgb,var(--aqua) 70%,transparent)}
+.vp-bub.win .v{color:var(--cobalt)}.vp-side.b .vp-bub.win .v{color:var(--aqua)}
+.vp-bub .star{font-size:11px;margin-left:4px}
+.vp-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+.vp-lines path{fill:none;stroke-width:1.6;stroke-linecap:round}
+.vp-price{text-align:center;margin-top:4px}
+.vp-price .big{display:inline-block;font:800 46px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.vp-price .gap{display:inline-block;margin-left:10px;vertical-align:14px;padding:5px 11px;border-radius:99px;font:700 12.5px 'Hanken Grotesk',sans-serif;background:var(--mint);color:#06210F;box-shadow:0 6px 16px -6px var(--mint)}
+.vp-price .shops{margin-top:8px;display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.vp-price .shops span{font:600 12px 'Hanken Grotesk',sans-serif;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--ink-soft)}
+.vp-price .shops span.low{color:var(--ink);border-color:color-mix(in srgb,var(--mint) 55%,transparent)}
+.vp-vs{display:grid;place-items:center}
+.vp-vs b{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:800 17px 'Bricolage Grotesque',sans-serif;color:var(--ink);background:var(--frost);border:1px solid var(--line);box-shadow:var(--shadow)}
+.vs-sec2{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);margin:6px 2px 10px}
+@media (prefers-reduced-motion:no-preference){
+  .vp-bub{animation:vpIn .55s cubic-bezier(.2,.8,.2,1) both}
+  .vp-side.a .vp-bub{--dx:-14px}.vp-side.b .vp-bub{--dx:14px}
+  .vp-lines path{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:vpDraw .7s .25s ease-out forwards}
+  .vp-plate{animation:vpPop .6s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes vpIn{from{opacity:0;transform:translate(var(--dx),-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes vpDraw{to{stroke-dashoffset:0}}
+@keyframes vpPop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@media(max-width:860px){
+  .vp{grid-template-columns:1fr;padding:18px 14px;gap:6px}
+  .vp-vs{margin:4px 0}
+  .vp-stage{height:auto;display:flex;flex-direction:column;gap:8px}
+  .vp-plate{position:relative;inset:auto!important;width:100%;height:230px;order:-1}
+  .vp-bubs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vp-bub{position:relative;width:auto;top:auto!important;left:auto!important;right:auto!important;transform:none;text-align:left!important;animation:none}
+  .vp-lines{display:none}
+  .vp-price .big{font-size:38px}
+}
 </style>
 <script id="vs-js">
 /* =========================================================
@@ -9407,6 +9464,53 @@ function vsSuggestRival(a){
   else if(dept==="cooking"){ const k=cookTier(cookingNorm(a)); const t=pool.filter(p=>cookTier(cookingNorm(p))===k); if(t.length) pool=t; }
   return pool.sort((x,y)=>Math.abs(vsBest(x)-pa)-Math.abs(vsBest(y)-pa))[0]||null;
 }
+
+/* poster bubbles for one side: key specs first, then technologies only this side has */
+function vsPosterItems(p, side, rows, mine, theirs){
+  const out=[];
+  rows.forEach(r=>{ const v=side==="a"?r.va:r.vb; if(v==null||out.length>=4) return;
+    out.push({k:r.k, v:r.kind==="energy"?"Class "+v:v+r.unit, win:r.win===(side==="a"?1:2)}); });
+  const only=mine.filter(t=>!theirs.includes(t)&&!TECH_MINOR.has(t)), shared=mine.filter(t=>theirs.includes(t)&&!TECH_MINOR.has(t));
+  const tl=t=>t==="Connected"?"Connected · "+(connectedVia(p)||"app"):t;
+  only.slice(0,2).forEach(t=>out.push({k:"Technology",v:tl(t),win:true}));
+  if(out.length<6 && shared.length) out.push({k:"Technology",v:tl(shared[0]),win:false});
+  return out.slice(0,6);
+}
+function vsPosterSide(p, side, price, other, items, offers, dept){
+  let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const img=[p,...sib].map(f.image).find(Boolean);
+  const n=items.length, ys=items.map((_,i)=>n<2?50:8+i*(84/(n-1)));
+  const low=Math.min(...Object.values(offers));
+  return `<div class="vp-side ${side}">
+    <div class="vp-head"><div class="vp-brand">${esc(ladBrand(p))}${isMyBrand(p)?'<span class="mine">YOURS</span>':""}</div>
+      <div class="vp-model">${esc(extractModel(f.name(p)).code||modelTitle(f.name(p),40))}</div>
+      <div class="vp-type">${esc(ladTypeLabel(dept==="cooling"?categorize(p):f.category(p)))}</div></div>
+    <div class="vp-stage">
+      <svg class="vp-lines" aria-hidden="true"></svg>
+      <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details">${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div>
+      <div class="vp-bubs">${items.map((it,i)=>`<div class="vp-bub${it.win?" win":""}" style="top:${ys[i]}%;animation-delay:${.08*i+.1}s"><div class="k">${esc(it.k)}</div><div class="v">${esc(String(it.v))}${it.win?'<span class="star">★</span>':""}</div></div>`).join("")}</div>
+    </div>
+    <div class="vp-price"><span class="big">${vsEur(price)}</span>${price<other?`<span class="gap">${vsEur(other-price)} cheaper</span>`:""}
+      <div class="shops">${vsShops.filter(s=>offers[s]!=null).map(s=>`<span class="${offers[s]===low?"low":""}">${esc(SITE_LABEL[s])} ${vsEur(offers[s])}</span>`).join("")}</div></div>
+  </div>`;
+}
+/* arrows from each bubble to the photo, measured after layout */
+function vsDrawLines(host){
+  host.querySelectorAll(".vp-side").forEach(sd=>{
+    const st=sd.querySelector(".vp-stage"), svg=st.querySelector(".vp-lines"), plate=st.querySelector(".vp-plate");
+    if(getComputedStyle(svg).display==="none") return;
+    const S=st.getBoundingClientRect(), P=plate.getBoundingClientRect(), a=sd.classList.contains("a");
+    const col=a?"var(--cobalt)":"var(--aqua)", bubs=[...st.querySelectorAll(".vp-bub")], n=bubs.length;
+    svg.setAttribute("viewBox",`0 0 ${S.width} ${S.height}`);
+    svg.innerHTML=bubs.map((b,i)=>{ const B=b.getBoundingClientRect(), win=b.classList.contains("win");
+      const x1=(a?B.right:B.left)-S.left, y1=B.top+B.height/2-S.top;
+      const x2=(a?P.left+P.width*.16:P.right-P.width*.16)-S.left, y2=P.top-S.top+P.height*(n<2?.5:.16+.68*i/(n-1));
+      const mx=(x1+x2)/2, len=Math.hypot(x2-x1,y2-y1)*1.25+20;
+      const c=win?col:"var(--ink-faint)";
+      return `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:.55}"/>
+        <circle cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}"/><circle cx="${x2}" cy="${y2}" r="${win?10:0}" fill="none" stroke="${c}" stroke-opacity=".35"/>`; }).join("");
+  });
+}
+window.addEventListener("resize",()=>{ const h=document.getElementById("vsHost"); if(h&&h.querySelector(".vp")) vsDrawLines(h); });
 function renderVs(){
   const host=document.getElementById("vsHost"); if(!host) return;
   _vsBestC=new Map();
@@ -9444,10 +9548,12 @@ function renderVs(){
     return `<div class="vs-row${d?" diff":""}"><div class="v l${d&&x?" win":""}"><span class="${d&&x?"w":""}">${x?`<span class="yes">✓</span>${t==="Connected"&&connectedVia(A)?" "+esc(connectedVia(A)):""}`:'<span class="no">–</span>'}</span></div><div class="k">${esc(t)}</div><div class="v r${d&&y?" win":""}"><span class="${d&&y?"w":""}">${y?`<span class="yes">✓</span>${t==="Connected"&&connectedVia(B)?" "+esc(connectedVia(B)):""}`:'<span class="no">–</span>'}</span></div></div>`; });
   const searchBox=(side,p)=>`<div class="vs-search"><input id="vs-in-${side}" type="search" autocomplete="off" placeholder="Search a ${ {cooling:"fridge",laundry:"washer",cooking:"oven, hob, hood…",dishwashing:"dishwasher"}[dept]||"model"} by name or code" value="${esc(modelTitle(f.name(p),40))}" aria-label="Choose model ${side.toUpperCase()}"><div class="vs-res" id="vs-res-${side}" hidden></div></div>`;
   host.innerHTML=`<div class="vs-pick">${searchBox("a",A)}<div class="vs-mid"><button id="vsSwap" title="Swap sides">⇄ Swap</button><button id="vsRival" title="Closest rival to the left model">Closest rival</button></div>${searchBox("b",B)}</div>
-    <div class="vs-hero">${card(A,"a",pa,pb)}<div class="vs-vs">VS</div>${card(B,"b",pb,pa)}</div>
-    ${bub.length?`<div class="vs-bubbles">${bub.map(([s,t])=>`<span class="vs-bub ${s}"><i></i>${name(s)}: ${esc(t)}</span>`).join("")}</div>`:""}
+    <div class="vp">${vsPosterSide(A,"a",pa,pb,vsPosterItems(A,"a",rows,ta,tb),oa,dept)}<div class="vp-vs"><b>VS</b></div>${vsPosterSide(B,"b",pb,pa,vsPosterItems(B,"b",rows,tb,ta),ob,dept)}</div>
+    <div class="vs-sec2">Full comparison</div>
     <div class="vs-table"><div class="vs-sec">Price</div>${priceRows.join("")}<div class="vs-sec">Key specs</div>${specRows.join("")}${techRows.length?`<div class="vs-sec">Technologies</div>${techRows.join("")}`:""}</div>`;
   vsBind(host, L);
+  requestAnimationFrame(()=>vsDrawLines(host));
+  host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>vsDrawLines(host),{once:true}));
 }
 function vsBind(host, L){
   host.querySelector("#vsSwap").addEventListener("click",()=>{ [VS.a,VS.b]=[VS.b,VS.a]; renderVs(); });
