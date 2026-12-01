@@ -1264,7 +1264,7 @@ _M_BRANDS = ["WHIRLPOOL","SAMSUNG","LG","BOSCH","SIEMENS","PITSOS","DELONGHI","D
     # smaller cooling / laundry brands seen in the listings (Nov 2026)
     "LA SOMMELIÈRE","TESLA","INDELB","XIAOMI","MIJIA","SANGIORGIO","FRIGELUX","MATSUI","MONDIN",
     "KITCHENAID","KENWOOD","HITACHI","GRUNDIG","PRIMO","FIRST AUSTRIA","LES PETITS CHAMPS",
-    "OPERA ITALIANA","EASYWASH","SOGO"]
+    "OPERA ITALIANA","EASYWASH","SOGO", "AIRFORCE", "LOFRA", "LIFE", "LEXICAL", "HEINNER", "GLEM GAS", "GLEMGAS", "NEOX", "TURBOTRONIC", "SENCOR", "BERLINGER", "TELEMAX", "ARTEL", "HENDI", "MAYTAG", "AMICA", "KOENIG", "TAURUS", "PANASONIC", "SAGE", "AIWA", "HOMEVERO", "KORTING", "SANDSTROM", "VIDAXL", "IQ"]
 _M_LOOKALIKE = str.maketrans("ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ", "ABEZHIKMNOPTYX")
 _M_STOP = {"LT","L","CM","ML","KG","DB","W","KWH","NO","FROST","TOTAL","LOW","FULL","EASY","STATIC",
     "INOX","WHITE","BLACK","SILVER","INVERTER","CLASS","ENERGY","GALA","ED","EU","PEAK","BIOFRESH",
@@ -1277,6 +1277,7 @@ def _brand_in(up, brands):
     """The brand named in an (upper-case) product name: a known brand as a whole
     word, the one nearest the start, so "MORRIS MRS31252LG" is Morris and not
     LG from the code. Returns (brand, position)."""
+    up = up.replace("WHIRPOOL", "WHIRLPOOL")   # a shop's misspelling
     best, at = "", -1
     for b in brands:
         m = _re.search(r"(?<![A-Z0-9])" + _re.escape(b) + r"(?![A-Z0-9])", up)
@@ -1289,7 +1290,7 @@ def extract_model(name: str):
     """(brand, normalized code) from a scraped product name."""
     if not name:
         return "", ""
-    up = str(name).upper().translate(_M_LOOKALIKE)
+    up = str(name).upper().translate(_M_LOOKALIKE).replace("WHIRPOOL", "WHIRLPOOL")
     brand, at = _brand_in(up, _M_BRANDS)
     rest = up[at + len(brand):] if brand else up
     tokens = [t for t in _re.sub(r"[^\w ]+", " ", rest, flags=_re.UNICODE)
