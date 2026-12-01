@@ -8866,7 +8866,7 @@ let _ph=0,_pl=0;
 .lad-pt .ph .x{font:700 15px 'Bricolage Grotesque',sans-serif;color:#B9B2A4}
 .lad-pt .ec{position:absolute;top:-7px;right:-9px;min-width:18px;white-space:nowrap;height:18px;padding:0 4px;border-radius:5px;font:800 10.5px/18px 'Hanken Grotesk',sans-serif;text-align:center;color:#10210F;box-shadow:0 0 0 2px var(--frost)}
 .lad-pt .lb{display:block;margin:3px -12px 0;text-align:center;line-height:1.25;font:600 10.5px 'JetBrains Mono',monospace;color:var(--ink-soft);white-space:nowrap}
-.lad-pt .lb small{display:block;font-size:9.5px;color:var(--ink-faint)}
+.lad-pt .lb small{display:block;font-size:9.5px;color:var(--ink-faint);white-space:nowrap}
 .lad-xaxis{position:relative;height:40px;margin-top:4px}
 .lad-xaxis span{position:absolute;top:6px;transform:translateX(-50%);font:500 11.5px 'JetBrains Mono',monospace;color:var(--ink-faint);white-space:nowrap}
 .lad-xaxis b{position:absolute;left:50%;bottom:0;transform:translateX(-50%);font:500 12px 'Hanken Grotesk',sans-serif;color:var(--ink-soft);white-space:nowrap}
@@ -9068,6 +9068,22 @@ function ladCapText(p){
   }catch(_){}
   return null;
 }
+/* dishwasher installation: freestanding / semi / fully built-in / compact */
+function ladInstall(p){
+  const c=f.category(p); if(/^dw_free/.test(c)) return "Freestanding"; if(c==="dw_compact") return "Compact";
+  const i=dishNorm(p).integration; return i==="fully"?"Fully built-in": i==="semi"?"Semi built-in": /^dw_bi/.test(c)?"Built-in":null;
+}
+const LAD_INSTALL_SHORT={"Freestanding":"Free","Compact":"Compact","Fully built-in":"Full BI","Semi built-in":"Semi BI","Built-in":"BI"};
+/* the one cooking spec that matters per type, for the corner badge */
+function ladCookKey(p){
+  const n=cookingNorm(p);
+  if(n.type==="oven"){ const c=(n.clean||[]).find(x=>x&&x!=="none"); return c? (COOK_CLEAN_LABEL[c]||c).replace("Pyrolytic","Pyro").replace("Hydrolytic","Hydro").replace("Catalytic","Catal.") : null; }
+  if(n.type==="hob") return n.zones? n.zones+" zones" : null;
+  if(n.type==="hood") return n.airflow? Math.round(n.airflow)+" m³/h" : null;
+  if(n.type==="cooker") return n.fuel? (COOK_FUEL_LABEL[n.fuel]||n.fuel).split(" ")[0] : null;
+  if(n.type==="microwave") return n.lt? n.lt+" L" : null;
+  return null;
+}
 function ladRowDims(){
   const num=(v,unit,step)=>v==null||isNaN(v)?null:{k:Math.round(v/step)*step, t:(Math.round(v/step)*step)+unit};
   const energy=["energy","Energy class",p=>{ const e=ladEnergy(p); return e?{k:100-"ABCDEFG".indexOf(e[0])*10+(e.length-1),t:e}:null; }];
@@ -9075,18 +9091,36 @@ function ladRowDims(){
   if(state.dept==="laundry") return [
     ["kg","Capacity",p=>{ const n=laundryNorm(p); return num(n.type==="dryer"?n.dry_kg:n.wash_kg,"kg",1); }], energy,
     ["rpm","Spin speed",p=>num(laundryNorm(p).rpm," rpm",200)], ["depth","Depth",(p,r)=>{ const d=r?ladDepth(r):ladDepthOf(p); return d? (d<50?{k:1,t:"Slim < 50 cm"}:d<58?{k:2,t:"50–57 cm"}:{k:3,t:"58 cm +"}) : null; }], type];
-  if(state.dept==="dishwashing") return [["settings","Place settings",p=>num(dishNorm(p).settings," sets",1)], energy, type];
-  if(state.dept==="cooking") return [type, energy, ["width","Width",p=>num(cookingNorm(p).width," cm",10)]];
-  return [["cap","Capacity",p=>num(normalize(p).capacity," L",50)], energy, type, ["width","Width",p=>num(normalize(p).width," cm",5)]];
+  if(state.dept==="dishwashing") return [
+    ["settings","Place settings",p=>num(dishNorm(p).settings," sets",1)],
+    ["install","Installation",p=>{ const t=ladInstall(p); return t?{k:{"Fully built-in":5,"Semi built-in":4,"Built-in":3,"Freestanding":2,"Compact":1}[t],t}:null; }],
+    energy, type];
+  if(state.dept==="cooking"){
+    const t=LAD.type, w=["width","Width",p=>num(cookingNorm(p).width," cm",10)];
+    const by={
+      oven:[["lt","Capacity",p=>num(cookingNorm(p).lt," L",10)], ["clean","Cleaning",p=>{ const c=(cookingNorm(p).clean||[]).find(x=>x&&x!=="none"); return c?{k:COOK_CLEAN_LABEL[c]||c,t:COOK_CLEAN_LABEL[c]||c}:{k:"zz",t:"Standard"}; }]],
+      hob:[["hob","Hob type",p=>{ const h=cookingNorm(p).hob; return h?{k:COOK_HOB_LABEL[h]||h,t:COOK_HOB_LABEL[h]||h}:null; }], ["zones","Zones",p=>num(cookingNorm(p).zones," zones",1)]],
+      hood:[["hood","Hood type",p=>{ const h=cookingNorm(p).hood; return h?{k:COOK_HOOD_LABEL[h]||h,t:COOK_HOOD_LABEL[h]||h}:null; }], ["air","Airflow",p=>num(cookingNorm(p).airflow," m³/h",100)]],
+      cooker:[["fuel","Fuel",p=>{ const v=cookingNorm(p).fuel; return v?{k:COOK_FUEL_LABEL[v]||v,t:COOK_FUEL_LABEL[v]||v}:null; }]],
+      microwave:[["lt","Capacity",p=>num(cookingNorm(p).lt," L",5)]],
+    }[t]||[];
+    return [...by, w, type];
+  }
+  // cooling: net capacity first, then the size that decides whether it fits
+  return [["cap","Net capacity",p=>num(normalize(p).capacity," L",50)],
+    ["height","Height",p=>{ const h=normalize(p).height; return h? (h<90?{k:1,t:"Under 90 cm"}:h<150?{k:2,t:"90–149 cm"}:h<180?{k:3,t:"150–179 cm"}:h<195?{k:4,t:"180–194 cm"}:{k:5,t:"195 cm +"}) : null; }],
+    ["width","Width",p=>num(normalize(p).width," cm",5)], energy, type];
 }
 function ladMapHTML(rows, chosen, col, host){
   const dims=ladRowDims(); if(!LAD.mapRows || !dims.find(d=>d[0]===LAD.mapRows)) LAD.mapRows=dims[0][0];
   const dim=dims.find(d=>d[0]===LAD.mapRows);
-  const lau=state.dept==="laundry";
-  if(!LAD.mapCorner) LAD.mapCorner= lau? "cap" : "energy";
-  if(!LAD.mapLabel) LAD.mapLabel= lau? "pricedepth" : "spec";
+  const dep=state.dept, lau=dep==="laundry", cook=dep==="cooking";
+  if(!LAD.mapCorner || (cook && LAD.mapCorner==="energy")) LAD.mapCorner= lau? "cap" : cook? "key" : "energy";
+  if(!LAD.mapLabel) LAD.mapLabel= {laundry:"pricedepth", cooling:"pricesize", dishwashing:"priceinstall", cooking:"pricesize"}[dep]||"price";
+  const plain="#E9EEF0";
   const badge=r=>{ if(LAD.mapCorner==="none") return null;
-    if(LAD.mapCorner==="cap"){ const t=ladCapText(r.p); return t?{t, bg:"#E9EEF0"}:null; }
+    if(LAD.mapCorner==="cap"){ const t=ladCapText(r.p); return t?{t, bg:plain}:null; }
+    if(LAD.mapCorner==="key"){ const t=ladCookKey(r.p); return t?{t, bg:plain}:null; }
     const e=ladEnergy(r.p); return e?{t:e, bg:L_EC[e[0]]||"#94A3B8"}:null; };
   const colourOf=r=> LAD.mapCol==="shop" ? (LAD_SITE_COL[normSite(f.site(r.p))]||"#888") : LAD.mapCol==="energy" ? (L_EC[(ladEnergy(r.p)||"?")[0]]||"#94A3B8") : col(r.b);
   const keyOf=r=> LAD.mapCol==="shop" ? normSite(f.site(r.p)) : LAD.mapCol==="energy" ? ((ladEnergy(r.p)||"?")[0]) : r.b;
@@ -9097,7 +9131,7 @@ function ladMapHTML(rows, chosen, col, host){
   const usedKeys=new Set(rows.map(keyOf));
   // rows of the map, biggest / best at the top
   const groups=new Map();
-  vis.forEach(r=>{ const v=dim[2](r.p,r)||{k:-1e9,t:"Not stated"}; if(!groups.has(v.t)) groups.set(v.t,{k:v.k,t:v.t,items:[]}); groups.get(v.t).items.push(r); });
+  vis.forEach(r=>{ let v=dim[2](r.p,r); for(const o of (r.others||[])){ if(v) break; v=dim[2](o,r); } v=v||{k:-1e9,t:"Not stated"}; if(!groups.has(v.t)) groups.set(v.t,{k:v.k,t:v.t,items:[]}); groups.get(v.t).items.push(r); });
   const G=[...groups.values()].sort((a,b)=> typeof a.k==="string"||typeof b.k==="string" ? String(a.k).localeCompare(String(b.k)) : b.k-a.k);
   const prices=vis.map(r=>r.price); if(!prices.length) return `<div class="lad-empty">Nothing to show. Turn a colour back on above.</div>`;
   const lo=Math.min(...prices), hi=Math.max(...prices);
@@ -9105,20 +9139,30 @@ function ladMapHTML(rows, chosen, col, host){
   const st=nice(Math.max(50,hi-lo)), x0=Math.max(0,Math.floor(lo/st)*st), x1=Math.ceil(hi/st)*st===x0?x0+st:Math.ceil(hi/st)*st;
   const X=v=>(v-x0)/(x1-x0)*100;
   // the map widens with the number of models (scroll sideways), so busy rows stay readable
-  const mapW=Math.max(680, host.clientWidth||900, Math.min(2600, vis.length*24));
-  const W=mapW-114, near=(LAD.mapLabel==="pricedepth"||LAD.mapLabel==="model"?66:56)/W*100;   // two photos closer than this would overlap
+  const longLbl=LAD.mapLabel==="pricesize"&&state.dept==="cooling", perModel=longLbl?44:LAD.mapLabel==="spec"||LAD.mapLabel==="price"||LAD.mapLabel==="none"?24:30;
+  const mapW=Math.max(680, host.clientWidth||900, Math.min(3400, vis.length*perModel));
+  const W=mapW-114, near=(LAD.mapLabel==="pricesize"&&dep==="cooling"?78:LAD.mapLabel==="spec"||LAD.mapLabel==="none"||LAD.mapLabel==="price"?56:66)/W*100;   // two photos closer than this would overlap
   const label=(r,g)=> LAD.mapLabel==="price"? ladEur(r.price)
     : LAD.mapLabel==="pricedepth"? (()=>{ const d=ladDepth(r); return ladEur(r.price)+"\n"+(d?`${d} cm`:"–"); })()
+    : LAD.mapLabel==="priceinstall"? ladEur(r.price)+"\n"+(LAD_INSTALL_SHORT[ladInstall(r.p)]||"–")
+    : LAD.mapLabel==="pricesize"? (()=>{
+        if(dep==="cooking"){ const n=cookingNorm(r.p); return ladEur(r.price)+"\n"+(n.type==="oven"&&n.lt? n.lt+" L" : n.width? n.width+" cm" : "–"); }
+        // borrow capacity and size from the same model at another shop (Plaisio lists no sizes)
+        const offers=[r.p,...(r.others||[])].map(normalize), nc=offers.find(n=>n.capacity), nd=offers.find(n=>n.height&&n.width);
+        const cap=nc?Math.round(nc.capacity)+"L":"", hw=nd?Math.round(nd.height)+"×"+Math.round(nd.width):"";
+        return ladEur(r.price)+"\n"+([cap,hw].filter(Boolean).join(" · ")||"–"); })()
     : LAD.mapLabel==="model"? (extractModel(f.name(r.p)).code||"").slice(0,10) : LAD.mapLabel==="none"? "" : g.t;
+  // vertical step between levels: photo + label, so labels never sit on the next photo
+  const twoLine=["pricedepth","pricesize","priceinstall"].includes(LAD.mapLabel), laneH= twoLine? 84 : LAD.mapLabel==="none"? 52 : 68;
   const rowsHTML=G.map(g=>{
     // stagger photos that would overlap: up to 3 lanes inside the row
-    const lanes=[-1e9,-1e9,-1e9,-1e9]; let maxLane=0;
+    const lanes=new Array(5).fill(-1e9); let maxLane=0;
     const pts=g.items.sort((a,b)=>a.price-b.price).map(r=>{ const x=X(r.price); let L=lanes.findIndex(last=>x-last>=near); if(L<0) L=lanes.indexOf(Math.min(...lanes)); lanes[L]=x; maxLane=Math.max(maxLane,L); return {r,x,L}; });
-    const H=100+maxLane*44;
+    const H=100+maxLane*laneH;
     return `<div class="lad-mrow" style="height:${H}px"><span class="rl">${esc(g.t)}<small>${g.items.length} model${g.items.length>1?"s":""}</small></span>
       ${pts.map(({r,x,L})=>{ const c=colourOf(r), e=ladEnergy(r.p), img=f.image(r.p);
         const tip=encodeURIComponent(`<b>${ladEur(r.price)}</b>${esc(r.b)} · ${esc(modelTitle(f.name(r.p),36))}<div style="color:var(--ink-soft);font-size:11.5px">${r.shops} shop${r.shops>1?"s":""} · ${esc(SITE_LABEL[normSite(f.site(r.p))]||"")} cheapest</div><div class="s">${(ladSpecs(r.p).match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("")}${r.tech&&r.tech.length?techChipsHTML(r.tech.slice(0,2)):""}</div>`);
-        return `<div class="lad-pt" style="--c:${c};left:${x}%;top:${10+L*44}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">
+        return `<div class="lad-pt" style="--c:${c};left:${x}%;top:${10+L*laneH}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">
           <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;x&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="x">${esc(r.b[0]||"?")}</span>`}</div>
           ${(bd=>bd?`<span class="ec" style="background:${bd.bg}">${esc(bd.t)}</span>`:"")(badge(r))}<span class="lb">${esc(label(r,g)).replace("\n","<small>")}${label(r,g).includes("\n")?"</small>":""}</span></div>`; }).join("")}</div>`; }).join("");
   const ticks=[]; for(let v=x0; v<=x1+1e-6; v+=st) ticks.push(v);
@@ -9126,8 +9170,8 @@ function ladMapHTML(rows, chosen, col, host){
   return `<div class="lad-mapctl">
       <div class="f"><label for="ladMapRows">Rows by</label><select id="ladMapRows">${dims.map(d=>opt(d[0],d[1],d[0]===LAD.mapRows)).join("")}</select></div>
       <div class="f"><label for="ladMapCol">Colour by</label><select id="ladMapCol">${opt("brand","Brand",LAD.mapCol==="brand")}${opt("shop","Cheapest shop",LAD.mapCol==="shop")}${opt("energy","Energy class",LAD.mapCol==="energy")}</select></div>
-      <div class="f"><label for="ladMapCorner">Corner</label><select id="ladMapCorner">${opt("energy","Energy class",LAD.mapCorner==="energy")}${state.dept!=="cooking"?opt("cap",lau?"Capacity (kg)":state.dept==="dishwashing"?"Place settings":"Capacity (L)",LAD.mapCorner==="cap"):""}${opt("none","Nothing",LAD.mapCorner==="none")}</select></div>
-      <div class="f"><label for="ladMapLabel">Label</label><select id="ladMapLabel">${opt("spec",dim[1],LAD.mapLabel==="spec")}${opt("price","Price",LAD.mapLabel==="price")}${opt("pricedepth","Price · depth",LAD.mapLabel==="pricedepth")}${opt("model","Model code",LAD.mapLabel==="model")}${opt("none","No label",LAD.mapLabel==="none")}</select></div></div>
+      <div class="f"><label for="ladMapCorner">Corner</label><select id="ladMapCorner">${cook? opt("key",{oven:"Cleaning",hob:"Zones",hood:"Airflow",cooker:"Fuel",microwave:"Capacity"}[LAD.type]||"Key spec",LAD.mapCorner==="key") : opt("energy","Energy class",LAD.mapCorner==="energy")+opt("cap",lau?"Capacity (kg)":dep==="dishwashing"?"Place settings":"Net capacity (L)",LAD.mapCorner==="cap")}${opt("none","Nothing",LAD.mapCorner==="none")}</select></div>
+      <div class="f"><label for="ladMapLabel">Label</label><select id="ladMapLabel">${opt("spec",dim[1],LAD.mapLabel==="spec")}${opt("price","Price",LAD.mapLabel==="price")}${lau?opt("pricedepth","Price · depth",LAD.mapLabel==="pricedepth"):""}${dep==="cooling"?opt("pricesize","Price · capacity · size",LAD.mapLabel==="pricesize"):""}${cook?opt("pricesize",LAD.type==="oven"?"Price · litres":"Price · width",LAD.mapLabel==="pricesize"):""}${dep==="dishwashing"?opt("priceinstall","Price · installation",LAD.mapLabel==="priceinstall"):""}${opt("model","Model code",LAD.mapLabel==="model")}${opt("none","No label",LAD.mapLabel==="none")}</select></div></div>
     <div class="lad-legend">${legendKeys.filter(k=>usedKeys.has(k)).map(k=>`<button data-hide="${esc(k)}" aria-pressed="${!LAD.hidden.has(k)}"><i style="background:${legCol(k)}"></i>${esc(legName(k))}</button>`).join("")}</div>
     <div class="lad-map"><div class="lad-map-in" style="width:${mapW}px">
       ${ticks.map(v=>`<span class="lad-vgrid" style="left:calc(92px + (100% - 114px) * ${X(v)/100})"></span>`).join("")}
@@ -9137,7 +9181,7 @@ function ladMapHTML(rows, chosen, col, host){
 }
 function ladBind(host){
   host.querySelector("#ladPrimary")?.addEventListener("change",e=>{ LAD.primary=e.target.value; LAD.type="auto"; renderLadder(); });
-  host.querySelector("#ladType")?.addEventListener("change",e=>{ LAD.type=e.target.value; renderLadder(); });
+  host.querySelector("#ladType")?.addEventListener("change",e=>{ LAD.type=e.target.value; if(state.dept==="cooking"){ LAD.mapRows=null; } renderLadder(); });
   host.querySelector("#ladSite")?.addEventListener("change",e=>{ LAD.site=e.target.value; renderLadder(); });
   host.querySelector("#ladTech")?.addEventListener("change",e=>{ LAD.tech=e.target.value; renderLadder(); });
   host.querySelector("#ladAdd")?.addEventListener("change",e=>{ if(e.target.value){ LAD.compare.push(e.target.value); renderLadder(); } });
