@@ -9362,7 +9362,7 @@ function ladBind(host){
 .vp-side.b .vp-bub.win{border-color:color-mix(in srgb,var(--aqua) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--aqua) 30%,transparent),0 10px 28px -10px color-mix(in srgb,var(--aqua) 70%,transparent)}
 .vp-bub.win .v{color:var(--cobalt)}.vp-side.b .vp-bub.win .v{color:var(--aqua)}
 .vp-bub .star{font-size:11px;margin-left:4px}
-.vp-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;overflow:visible}
+.vp-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
 .vp-lines path{fill:none;stroke-width:1.6;stroke-linecap:round}
 .vp-price{text-align:center;margin-top:4px}
 .vp-price .big{display:inline-block;font:800 46px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
@@ -9417,7 +9417,7 @@ function ladBind(host){
   .vp-lines .pulse{animation:vpPulse 2.2s ease-out infinite}
   .vp-bub.win{animation:vpIn .55s cubic-bezier(.2,.8,.2,1) both,vpBob 5s ease-in-out 1s infinite}
 }
-@keyframes vpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes vpFloat{0%,100%{transform:translateY(3px)}50%{transform:translateY(-4px)}}
 @keyframes vpFloor{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
 @keyframes vpGlint{0%{background-position:150% 0}22%,100%{background-position:-60% 0}}
 @keyframes vpBreath{0%,100%{box-shadow:0 30px 60px -28px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}50%{box-shadow:0 34px 80px -22px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}}
@@ -9499,18 +9499,80 @@ function vsSuggestRival(a){
 }
 
 /* poster bubbles for one side: key specs first, then technologies only this side has */
+/* where each spec / technology physically lives on the appliance, as a point
+   inside the product's outline (0-1 across, 0-1 down) for a front-facing photo */
+function vsPartMap(p, dept){
+  const P=(name,x,y)=>({name,x,y});
+  if(dept==="laundry"){
+    const n=laundryNorm(p);
+    if(n.loader==="top"){ const lid=P("Lid",.5,.1), drum=P("Drum",.5,.35), mot=P("Motor",.5,.9), pan=P("Control panel",.5,.04);
+      return {"Capacity":drum,"Spin speed":drum,"Programs":pan,"Loading":lid,"Steam":drum,"Inverter":mot,"Silent":mot,"Connected":pan,"AI":pan,"Auto-dose":lid,"Auto-weighing":drum,"Allergy care":drum,"Anti-stain":drum,"Quick wash":pan,"Half load":drum}; }
+    const drawer=P("Detergent drawer",.2,.07), pan=P("Control panel",.62,.07), drum=P("Drum",.52,.55), door=P("Door",.2,.55),
+          mot=P("Motor",.5,.92), side=P("Body","near",.5), base=P("Base unit",.5,.9);
+    return {"Capacity":drum,"Spin speed":drum,"Programs":pan,"Loading":door,"Depth":side,
+      "Auto-dose":drawer,"Heat pump":base,"Steam":drum,"Inverter":mot,"Allergy care":drum,"AI":pan,"Auto-weighing":drum,
+      "Add garment":door,"Anti-stain":drum,"Silent":mot,"Connected":pan,"Quick wash":pan,"Half load":drum};
+  }
+  if(dept==="dishwashing"){
+    const pan=P("Control panel",.5,.04), top=P("Upper basket",.5,.2), racks=P("Baskets",.5,.42), door=P("Door",.5,.55), base=P("Base",.5,.93), disp=P("Dispenser",.5,.5);
+    return {"Place settings":racks,"Noise":base,"Programs":pan,"Auto-dose":disp,"Auto-open drying":P("Door seal",.5,.07),"Zeolite drying":base,
+      "Third rack":top,"Inverter":base,"Steam":door,"Detergent detection":disp,"AquaStop":base,"Aqua Stop":base,"Aqua Sensor":base,"Connected":pan,"Half load":racks};
+  }
+  if(dept==="cooking"){
+    const n=cookingNorm(p);
+    if(n.type==="hob"){ const surf=P("Cooking zones",.5,.5);
+      return {"Zones":surf,"Hob":surf,"Width":P("Width","near",.5),"Induction":surf,"Flex zone":P("Flex zone",.28,.5),"Booster":P("Booster zone",.72,.35),"Hood-in-hob":P("Extractor",.5,.5),"Connected":P("Touch controls",.5,.88)}; }
+    if(n.type==="hood"){ const fil=P("Filters",.5,.85);
+      return {"Airflow":fil,"Width":P("Width","near",.85),"Booster":P("Controls",.5,.9),"Connected":P("Controls",.5,.9),"Silent":P("Motor",.5,.3)}; }
+    const cooker=n.type==="cooker", y0=cooker?.18:0;
+    const pan=P("Control panel",.5,cooker?.16:.07), cav=P("Oven cavity",.5,y0+(cooker?.45:.55)), door=P("Door",.5,cooker?.9:.85);
+    const m={"Capacity":cav,"Cleaning":cav,"Pyrolytic":cav,"Steam":cav,"Air fry":cav,"Hydrolytic":cav,"Catalytic":cav,"Food probe":P("Food probe",.62,cooker?.6:.6),
+      "Telescopic rails":P("Rails",.16,cooker?.62:.6),"Multi-level cooking":cav,"Soft close":door,"Connected":pan,"Energy class":null};
+    if(cooker){ const hob=P("Hob",.5,.04); Object.assign(m,{"Hob":hob,"Zones":hob,"Induction":hob,"Flex zone":hob,"Booster":hob,"Fuel":hob}); }
+    return m;
+  }
+  // cooling: where the freezer sits depends on the layout
+  const t=String(categorize(p)||"").toLowerCase();
+  let frz=.8, fr=.3, crisp=.6;
+  if(/top mount|δίπορτα/.test(t)){ frz=.13; fr=.5; crisp=.85; }
+  else if(/side|ντουλάπα|french|multi/.test(t)){ frz=.45; fr=.35; crisp=.82; }
+  else if(/freezer|καταψ/.test(t) && !/ψυγειοκαταψ/.test(t)){ frz=.45; fr=.45; crisp=.8; }
+  else if(/μονόπορτα|single|larder/.test(t)){ frz=.12; fr=.45; crisp=.85; }
+  const F=P("Freezer",.5,frz), R=P("Fridge",.5,fr), C=P("Crisper drawer",.5,crisp), comp=P("Compressor",.5,.98), disp=P("Display",.5,.06), dr=P("Door",.85,.4);
+  return {"Net capacity":R,"Height":P("Height",.5,0),"Width":P("Width","near",.5),"Noise":comp,"Cooling":F,"Colour":dr,
+    "Total No Frost":F,"No Frost":F,"Inverter":comp,"Multi airflow":P("Air vents",.5,Math.max(.06,fr-.12)),"Fresh zone":C,"Convertible":F,
+    "Water dispenser":P("Water dispenser",.28,.38),"Ice maker":F,"Quick freeze":F,"Quick cool":R,"AI":disp,"Connected":disp,"Antibacterial":R,"Anti-fingerprint":dr};
+}
+/* poster bubbles for one side: key specs first, then technologies only this side has */
 function vsPosterItems(p, side, rows, mine, theirs){
-  const out=[];
+  const out=[], dept=deptOf(p); let map={}; try{ map=vsPartMap(p,dept)||{}; }catch(_){}
   rows.forEach(r=>{ const v=side==="a"?r.va:r.vb; if(v==null||out.length>=4) return;
-    out.push({k:r.k, v:r.kind==="energy"?"Class "+v:v+r.unit, win:r.win===(side==="a"?1:2)}); });
+    out.push({k:r.k, v:r.kind==="energy"?"Class "+v:v+r.unit, win:r.win===(side==="a"?1:2), part:map[r.k]||null}); });
   const only=mine.filter(t=>!theirs.includes(t)&&!TECH_MINOR.has(t)), shared=mine.filter(t=>theirs.includes(t)&&!TECH_MINOR.has(t));
   const tl=t=>t==="Connected"?"Connected · "+(connectedVia(p)||"app"):t;
-  only.slice(0,2).forEach(t=>out.push({k:"Technology",v:tl(t),win:true}));
-  if(out.length<6 && shared.length) out.push({k:"Technology",v:tl(shared[0]),win:false});
-  return out.slice(0,6);
+  only.slice(0,2).forEach(t=>out.push({k:"Technology",v:tl(t),win:true,part:map[t]||null}));
+  if(out.length<6 && shared.length) out.push({k:"Technology",v:tl(shared[0]),win:false,part:map[shared[0]]||null});
+  // order the bubbles top-to-bottom by where they point, so the arrows don't cross
+  const items=out.slice(0,6), n=items.length;
+  items.forEach((it,i)=>it._y=it.part?it.part.y:(i+.5)/n);
+  return items.sort((x,y)=>x._y-y._y);
+}
+/* the appliance's outline inside its photo (white background trimmed), cached per photo */
+const _vsBox=new Map();
+function vsMeasure(src){
+  if(_vsBox.has(src)) return _vsBox.get(src);
+  const pr=new Promise(res=>{ const im=new Image(); im.crossOrigin="anonymous"; im.referrerPolicy="no-referrer";
+    im.onload=()=>{ try{ const W=120, H=Math.max(1,Math.round(W*im.naturalHeight/im.naturalWidth)), c=document.createElement("canvas"); c.width=W; c.height=H;
+        const g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(im,0,0,W,H); const d=g.getImageData(0,0,W,H).data;
+        let l=W,t=H,r=-1,b=-1; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*W+x)*4; if(d[i+3]>20 && (d[i]<232||d[i+1]<232||d[i+2]<232)){ if(x<l)l=x; if(x>r)r=x; if(y<t)t=y; if(y>b)b=y; } }
+        res(r>l&&b>t?{l:l/W,t:t/H,r:(r+1)/W,b:(b+1)/H}:null); }catch(_){ res(null); } };
+    im.onerror=()=>res(null); im.src=src; });
+  _vsBox.set(src,pr); return pr;
 }
 function vsPosterSide(p, side, price, other, items, offers, dept){
-  let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const img=[p,...sib].map(f.image).find(Boolean);
+  let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const imgs=[p,...sib].map(f.image).filter(Boolean);
+  /* prefer a photo whose pixels the page may read (Plaisio, Public), so the arrows can find the exact parts */
+  const img=imgs.find(u=>/res\.plaisio\.gr|external\.webstorage\.gr/.test(u))||imgs[0];
   const n=items.length, ys=items.map((_,i)=>n<2?50:8+i*(84/(n-1)));
   const low=Math.min(...Object.values(offers));
   return `<div class="vp-side ${side}">
@@ -9520,7 +9582,7 @@ function vsPosterSide(p, side, price, other, items, offers, dept){
     <div class="vp-stage">
       <svg class="vp-lines" aria-hidden="true"></svg>
       <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div><span class="glare"></span></div>
-      <div class="vp-bubs">${items.map((it,i)=>`<div class="vp-bub${it.win?" win":""}" style="top:${ys[i]}%;animation-delay:${.08*i+.1}s"><div class="k">${esc(it.k)}</div><div class="v">${esc(String(it.v))}${it.win?'<span class="star">★</span>':""}</div></div>`).join("")}</div>
+      <div class="vp-bubs">${items.map((it,i)=>`<div class="vp-bub${it.win?" win":""}" style="top:${ys[i]}%;animation-delay:${.08*i+.1}s"${it.part?` data-px="${it.part.x}" data-py="${it.part.y}"`:""}><div class="k">${esc(it.k)}${it.part&&it.k==="Technology"?` · ${esc(it.part.name)}`:""}</div><div class="v">${esc(String(it.v))}${it.win?'<span class="star">★</span>':""}</div></div>`).join("")}</div>
     </div>
     <div class="vp-price"><span class="big">${vsEur(price)}</span>${price<other?`<span class="gap">${vsEur(other-price)} cheaper</span>`:""}
       <div class="shops">${vsShops.filter(s=>offers[s]!=null).map(s=>`<span class="${offers[s]===low?"low":""}">${esc(SITE_LABEL[s])} ${vsEur(offers[s])}</span>`).join("")}</div></div>
@@ -9528,19 +9590,33 @@ function vsPosterSide(p, side, price, other, items, offers, dept){
 }
 /* arrows from each bubble to the photo, measured after layout */
 function vsDrawLines(host){
-  host.querySelectorAll(".vp-side").forEach(sd=>{
-    const st=sd.querySelector(".vp-stage"), svg=st.querySelector(".vp-lines"), plate=st.querySelector(".vp-plate");
+  host.querySelectorAll(".vp-side").forEach(async sd=>{
+    const st=sd.querySelector(".vp-stage"), svg=st.querySelector(".vp-lines"), plate=st.querySelector(".vp-plate"), img=plate.querySelector("img");
     if(getComputedStyle(svg).display==="none") return;
+    // product outline on screen: the photo's box, trimmed to the appliance itself when the shop allows reading the pixels
+    let box=img&&img.src? await vsMeasure(img.src) : null;
+    if(!box) box={l:.1,t:.04,r:.9,b:.96};
     const S=st.getBoundingClientRect(), P=plate.getBoundingClientRect(), a=sd.classList.contains("a");
-    const col=a?"var(--cobalt)":"var(--aqua)", bubs=[...st.querySelectorAll(".vp-bub")], n=bubs.length;
+    let I=img&&img.naturalWidth?img.getBoundingClientRect():null;
+    if(I){ const m=new DOMMatrixReadOnly(getComputedStyle(img.parentNode).transform); I={left:I.left,top:I.top-m.m42,width:I.width,height:I.height}; }
+    const prod=I?{x:I.left+box.l*I.width,y:I.top+box.t*I.height,w:(box.r-box.l)*I.width,h:(box.b-box.t)*I.height}:null;
+    const col=a?"var(--cobalt)":"var(--aqua)", bubs=[...st.querySelectorAll(".vp-bub")], n=bubs.length, used={};
     svg.setAttribute("viewBox",`0 0 ${S.width} ${S.height}`);
     svg.innerHTML=bubs.map((b,i)=>{ const B=b.getBoundingClientRect(), win=b.classList.contains("win");
       const x1=(a?B.right:B.left)-S.left, y1=B.top+B.height/2-S.top;
-      const x2=(a?P.left+P.width*.16:P.right-P.width*.16)-S.left, y2=P.top-S.top+P.height*(n<2?.5:.16+.68*i/(n-1));
+      let x2,y2;
+      if(prod && b.dataset.px!=null){
+        const px=b.dataset.px==="near"?(a?.02:.98):+b.dataset.px;
+        x2=prod.x+px*prod.w-S.left; y2=prod.y+(+b.dataset.py)*prod.h-S.top;
+        const k=Math.round(x2/10)+":"+Math.round(y2/10), j=used[k]=(used[k]||0)+1;   // several arrows on one part: a small ring of dots
+        if(j>1){ const ang=(a?Math.PI:0)+(j%2?1:-1)*Math.ceil((j-1)/2)*0.9; x2+=Math.cos(ang)*16; y2+=Math.sin(ang)*16; }
+      } else if(prod){ // not a physical part (energy class, programs…): touch the nearest edge, level with the bubble
+        x2=(a?prod.x+4:prod.x+prod.w-4)-S.left; y2=Math.min(Math.max(y1,prod.y-S.top+12),prod.y+prod.h-S.top-12);
+      } else { x2=(a?P.left+P.width*.16:P.right-P.width*.16)-S.left; y2=P.top-S.top+P.height*(n<2?.5:.16+.68*i/(n-1)); }
       const mx=(x1+x2)/2, len=Math.hypot(x2-x1,y2-y1)*1.25+20;
       const c=win?col:"var(--ink-faint)";
       return `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:.55}"/>
-        <circle cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}"/>${win?`<circle class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
+        <circle cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}" stroke="#fff" stroke-width="${win?1.5:1}"/>${win?`<circle class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
   });
 }
 window.addEventListener("resize",()=>{ const h=document.getElementById("vsHost"); if(h&&h.querySelector(".vp")) vsDrawLines(h); });
