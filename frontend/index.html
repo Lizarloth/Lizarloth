@@ -9392,6 +9392,39 @@ function ladBind(host){
   .vp-lines{display:none}
   .vp-price .big{font-size:38px}
 }
+
+/* ---- alive: float, floor shadow, glint, tilt, pulsing dots ---- */
+.vp-stage{perspective:1000px}
+.vp-plate{transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.vp-plate .flt{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.vp-plate .flt img{position:relative;z-index:1}
+.vp-plate .floor{position:absolute;left:50%;bottom:6%;width:46%;height:16px;margin-left:-23%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);z-index:0}
+.vp-plate::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.65) 48%,transparent 60%);background-size:250% 100%;background-position:150% 0;mix-blend-mode:soft-light}
+.vp-plate .glare{position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .3s;
+  background:radial-gradient(40% 40% at var(--gx,50%) var(--gy,30%),rgba(255,255,255,.55),transparent 70%);mix-blend-mode:soft-light}
+.vp-stage:hover .vp-plate .glare{opacity:1}
+.vp-lines .pulse{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+  .vp-plate .flt{animation:vpFloat 6s ease-in-out infinite}
+  .vp-side.b .vp-plate .flt{animation-delay:-3s}
+  .vp-plate .floor{animation:vpFloor 6s ease-in-out infinite}
+  .vp-side.b .vp-plate .floor{animation-delay:-3s}
+  .vp-plate::after{animation:vpGlint 7s ease-in-out 1.2s infinite}
+  .vp-side.b .vp-plate::after{animation-delay:4.7s}
+  .vp-plate{animation:vpPop .6s cubic-bezier(.2,.8,.2,1) backwards,vpBreath 6s ease-in-out .6s infinite}
+  .vp-side.b .vp-plate{animation-delay:0s,-2.4s}
+  .vp-lines .pulse{animation:vpPulse 2.2s ease-out infinite}
+  .vp-bub.win{animation:vpIn .55s cubic-bezier(.2,.8,.2,1) both,vpBob 5s ease-in-out 1s infinite}
+}
+@keyframes vpFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes vpFloor{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
+@keyframes vpGlint{0%{background-position:150% 0}22%,100%{background-position:-60% 0}}
+@keyframes vpBreath{0%,100%{box-shadow:0 30px 60px -28px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}50%{box-shadow:0 34px 80px -22px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}}
+@keyframes vpPulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.4);opacity:0}}
+@keyframes vpBob{0%,100%{transform:translate(0,-50%)}50%{transform:translate(0,calc(-50% - 3px))}}
+.vp-side.a{--vpc:color-mix(in srgb,var(--cobalt) 70%,transparent)}.vp-side.b{--vpc:color-mix(in srgb,var(--aqua) 70%,transparent)}
+@media(max-width:860px){.vp-bub.win{animation:none}}
 </style>
 <script id="vs-js">
 /* =========================================================
@@ -9486,7 +9519,7 @@ function vsPosterSide(p, side, price, other, items, offers, dept){
       <div class="vp-type">${esc(ladTypeLabel(dept==="cooling"?categorize(p):f.category(p)))}</div></div>
     <div class="vp-stage">
       <svg class="vp-lines" aria-hidden="true"></svg>
-      <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details">${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div>
+      <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div><span class="glare"></span></div>
       <div class="vp-bubs">${items.map((it,i)=>`<div class="vp-bub${it.win?" win":""}" style="top:${ys[i]}%;animation-delay:${.08*i+.1}s"><div class="k">${esc(it.k)}</div><div class="v">${esc(String(it.v))}${it.win?'<span class="star">★</span>':""}</div></div>`).join("")}</div>
     </div>
     <div class="vp-price"><span class="big">${vsEur(price)}</span>${price<other?`<span class="gap">${vsEur(other-price)} cheaper</span>`:""}
@@ -9507,10 +9540,21 @@ function vsDrawLines(host){
       const mx=(x1+x2)/2, len=Math.hypot(x2-x1,y2-y1)*1.25+20;
       const c=win?col:"var(--ink-faint)";
       return `<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:.55}"/>
-        <circle cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}"/><circle cx="${x2}" cy="${y2}" r="${win?10:0}" fill="none" stroke="${c}" stroke-opacity=".35"/>`; }).join("");
+        <circle cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}"/>${win?`<circle class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
   });
 }
 window.addEventListener("resize",()=>{ const h=document.getElementById("vsHost"); if(h&&h.querySelector(".vp")) vsDrawLines(h); });
+
+/* tilt the photo toward the pointer, with a moving glare */
+document.addEventListener("pointermove",e=>{
+  const st=e.target.closest&&e.target.closest(".vp-stage"); if(!st||matchMedia("(max-width:860px)").matches) return;
+  const pl=st.querySelector(".vp-plate"), r=pl.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
+  if(Math.abs(x)>1.2||Math.abs(y)>1.2) return;
+  pl.style.transform=`rotateY(${(x*10).toFixed(2)}deg) rotateX(${(-y*8).toFixed(2)}deg)`;
+  pl.style.setProperty("--gx",((x+.5)*100).toFixed(0)+"%"); pl.style.setProperty("--gy",((y+.5)*100).toFixed(0)+"%");
+},{passive:true});
+document.addEventListener("pointerout",e=>{ const st=e.target.closest&&e.target.closest(".vp-stage"); if(st&&!st.contains(e.relatedTarget)){ const pl=st.querySelector(".vp-plate"); if(pl) pl.style.transform=""; } });
 function renderVs(){
   const host=document.getElementById("vsHost"); if(!host) return;
   _vsBestC=new Map();
