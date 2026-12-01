@@ -1514,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S66</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S67</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -4272,8 +4272,8 @@ const TECH_RULES_DISH = [
 /* a spec row that answers "no" ("Inverter: Όχι", "Ατμός: -") must not count as having it */
 const TECH_NO = /^\s*(όχι|οχι|no|false|none|χωρίς|χωρις|δεν\b.*|-|–|—|0)\s*$/i;
 function techHay(p){
-  const specs = f.specs(p) || {};
-  const blob = f.name(p) + " " + Object.entries(specs).filter(([k,v])=>!TECH_NO.test(String(v??""))).map(([k,v])=>k+" "+v).join(" ");
+  const rows = x => Object.entries(f.specs(x) || {}).filter(([k,v])=>!TECH_NO.test(String(v??""))).map(([k,v])=>k+" "+v).join(" ");
+  const blob = f.name(p) + " " + rows(p) + " " + sameModelOthers(p).map(rows).join(" ");
   return blob.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
 }
 /* Retailer-supplied technology / program tags (runner: scraper/features.py,
@@ -4297,13 +4297,36 @@ function _tagIndex(list){
   return ix;
 }
 function deptListOf(dept){ return {cooling:state.products, laundry:state.laundry, cooking:state.cooking, dishwashing:state.dishwashing}[dept] || []; }
+/* the same model's listings at the other shops, from the confirmed cross-shop
+   match groups (names differ too much between shops for codes alone) */
+let _sibIx={src:null, prods:null, map:null};
+function sameModelOthers(p){
+  let md=null; try{ md=matchData; }catch(_){ return []; }
+  if(!md || !md.groups) return [];
+  const all=allProducts();
+  if(_sibIx.src!==md || _sibIx.prods!==all.length){
+    const byId=new Map(all.map(x=>[String(f.id(x)),x])), map=new Map();
+    for(const g of md.groups){ const mem=g.product_ids.map(i=>byId.get(String(i))).filter(Boolean); if(mem.length>1) mem.forEach(x=>map.set(String(f.id(x)),mem)); }
+    _sibIx={src:md, prods:all.length, map};
+  }
+  return (_sibIx.map.get(String(f.id(p)))||[]).filter(x=>x!==p);
+}
 function retailerTags(p, dept, kind){
-  const own = ((f.specs(p)||{})[kind==="tech"?"__tech":"__progs"]||"").split("|").filter(Boolean);
+  const key=kind==="tech"?"__tech":"__progs";
+  const own = [((f.specs(p)||{})[key]||""), ...sameModelOthers(p).map(x=>(f.specs(x)||{})[key]||"")].join("|").split("|").filter(Boolean);
   const code = normCode(extractModel(f.name(p)).code);
   const sib = code && code.length>=4 ? (_tagIndex(deptListOf(dept))[kind].get(code)||[]) : [];
   return [...new Set([...own, ...sib])];
 }
 function derivePrograms(p, dept){ return retailerTags(p, dept, "progs"); }
+/* what sells first: the differentiators lead, convenience features trail */
+const TECH_RANK={
+  laundry:["Auto-dose","Heat pump","Steam","Inverter","Allergy care","AI","Auto-weighing","Add garment","Anti-stain","Silent","WiFi","Smart","App control","Quick wash","Half load"],
+  cooling:["Total No Frost","No Frost","Inverter","Multi airflow","Fresh zone","Convertible","Water dispenser","Ice maker","Quick freeze","Quick cool","AI","WiFi","Smart","App control","Antibacterial","Anti-fingerprint"],
+  cooking:["Pyrolytic","Steam","Air fry","Induction","Flex zone","Hood-in-hob","Hydrolytic","Catalytic","Food probe","Telescopic rails","Booster","Multi-level cooking","WiFi","Smart","App control","Soft close"],
+  dishwashing:["Auto-dose","Auto-open drying","Zeolite drying","Third rack","Inverter","Steam","Detergent detection","AquaStop","Aqua Stop","Aqua Sensor","WiFi","Smart","App control","Half load"],
+};
+const TECH_MINOR=new Set(["Touch display","Touch control","Delay start","Child lock","Time remaining display","LED lighting","Reversible door","Holiday mode","Door alarm","Residual heat indicator","Filter saturation indicator","Auto shut-off","Deep tray","Water protection","Condenser","Bluetooth","Grill"]);
 const TECH_CANON={antibacterial:"Antibacterial", wifi:"WiFi", ledlighting:"LED lighting", nofrost:"No Frost", totalnofrost:"Total No Frost"};
 function deriveTech(p, dept){
   const H = techHay(p);
@@ -4319,7 +4342,9 @@ function deriveTech(p, dept){
   const key=t=>String(t).toLowerCase().replace(/[^a-z0-9α-ω]/g,"");
   const seen = new Set(out.map(key));
   for(const t of retailerTags(p, dept, "tech")){ const k=key(t); if(!seen.has(k)){ seen.add(k); out.push(TECH_CANON[k]||t); } }
-  return [...new Map(out.map(t=>[key(t),TECH_CANON[key(t)]||t])).values()];
+  const list=[...new Map(out.map(t=>[key(t),TECH_CANON[key(t)]||t])).values()];
+  const order=TECH_RANK[dept]||[], rank=t=> TECH_MINOR.has(t)? 200 : (order.indexOf(t)+1 || 100);
+  return list.sort((a,b)=>rank(a)-rank(b));
 }
 function techChipsHTML(list){ return list.map(t=>`<span class="tech-chip">${esc(t)}</span>`).join(""); }
 
@@ -8865,6 +8890,11 @@ let _ph=0,_pl=0;
 .lad-card .tc{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .lad-card .tc .tech-chip{font-size:10px;padding:1px 6px}
 .lad-tech-sel{max-width:220px}
+.lad-card.dim,.lad-pt.dim{opacity:.22;filter:grayscale(.7)}
+.lad-card.hl{box-shadow:0 0 0 2px var(--aqua),0 0 26px -6px var(--aqua)}
+.lad-pt.hl .ph{box-shadow:0 0 0 3px var(--aqua),0 0 18px -2px var(--aqua)}
+.lad-pt .star{position:absolute;top:-8px;left:-8px;width:18px;height:18px;border-radius:50%;background:var(--aqua);color:#1B1206;font:700 11px/18px sans-serif;text-align:center;z-index:2;box-shadow:0 0 0 2px var(--frost)}
+.lad-card.hl .tc .tech-chip:first-child{background:var(--aqua);color:#1B1206;border-color:transparent}
 @media(max-width:760px){.lad-shelf{grid-template-columns:1fr;padding:12px}.lad-band{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px}.lad-band .cnt{display:flex;flex-wrap:wrap;gap:4px 10px;margin:0}
   .lad-shelf-row{flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}.lad-shelf-row .lad-card{flex:0 0 140px;scroll-snap-align:start}}
 .lad-mapctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin:0 0 12px}
@@ -8917,7 +8947,7 @@ let _ph=0,_pl=0;
    one shop), with key specs. Up to three more brands interleave so you can
    see where ranges overlap and where a brand stands alone.
    ========================================================= */
-const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
+const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", hl:"none", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
 const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF","#B7E35A","#C79BFF"];
 const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4","#5E8E1E","#7B4FC4"];
 function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
@@ -8937,7 +8967,7 @@ const ladEur=v=>"€"+Math.round(v).toLocaleString("el-GR");
 function renderLadder(){
   const host=document.getElementById("ladder"); if(!host) return;
   const all=deptList().filter(p=>f.price(p)>0 && !isClearance(p));
-  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
+  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; LAD.hl="none"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
   document.getElementById("ladTitle").textContent="Assortment ladder · "+({cooling:"Cooling",laundry:"Laundry",cooking:"Cooking",dishwashing:"Dishwashing"}[state.dept]||"");
   if(!all.length){ host.innerHTML='<div class="lad-empty">No products in this department yet.</div>'; return; }
   // brand counts (whole department) for the pickers
@@ -8959,7 +8989,10 @@ function renderLadder(){
     .filter(r=>chosen.includes(r.b)).sort((a,b)=>a.price-b.price);
   rows.forEach(r=>{ try{ r.tech=deriveTech(r.p, state.dept); }catch(_){ r.tech=[]; } });
   const techCount={}; rows.forEach(r=>r.tech.forEach(t=>techCount[t]=(techCount[t]||0)+1));
-  const techs=Object.keys(techCount).sort((a,b)=>techCount[b]-techCount[a]);
+  const tOrder=TECH_RANK[state.dept]||[], tRank=t=> TECH_MINOR.has(t)?200:(tOrder.indexOf(t)+1||100);
+  const techs=Object.keys(techCount).sort((a,b)=>tRank(a)-tRank(b) || techCount[b]-techCount[a]);
+  if(LAD.hl!=="none" && !techCount[LAD.hl]) LAD.hl="none";
+  const hlOn=r=> LAD.hl!=="none" && r.tech.includes(LAD.hl);
   if(LAD.tech!=="any" && !techCount[LAD.tech]) LAD.tech="any";
   if(LAD.tech!=="any"){ for(let i=rows.length-1;i>=0;i--) if(!rows[i].tech.includes(LAD.tech)) rows.splice(i,1); }
   const by={}; chosen.forEach(b=>by[b]=rows.filter(r=>r.b===b));
@@ -8975,6 +9008,7 @@ function renderLadder(){
     <label for="ladPrimary">Brand</label><select id="ladPrimary">${brands.map(b=>opt(b,`${b}${mine.includes(b)?" (yours)":""} · ${cnt[b]}`,b===LAD.primary)).join("")}</select>
     <label for="ladType">Type</label><select id="ladType">${opt("any","All types",LAD.type==="any")}${allTypes.map(t=>opt(t,ladTypeLabel(t),t===LAD.type)).join("")}</select>
     <label for="ladTech">Technology</label><select id="ladTech" class="lad-tech-sel">${opt("any","Any technology",LAD.tech==="any")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.tech)).join("")}</select>
+    <label for="ladHl">Highlight</label><select id="ladHl" class="lad-tech-sel">${opt("none","Nothing",LAD.hl==="none")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.hl)).join("")}</select>
     <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${["kotsovolos","plaisio","public"].map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
@@ -9022,11 +9056,12 @@ function renderLadder(){
   const three=html=>(html.match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("");
   const cardHTML=(r,k,stair)=>{ const c=col(r.b), img=f.image(r.p);
     const next=stair? rows.slice(k+1).find(x=>x.b===r.b) : null;
-    return `<div class="lad-card${rows.length<=80?" in":""}" style="--c:${c};--k:${Math.min(k,40)};${stair?`margin-bottom:${lift(r.price,r)}px`:""}" data-model="${esc(String(f.id(r.p)))}">
+    const hl=LAD.hl==="none"?"":(r.tech.includes(LAD.hl)?" hl":" dim");
+    return `<div class="lad-card${rows.length<=80?" in":""}${hl}" style="--c:${c};--k:${Math.min(k,40)};${stair?`margin-bottom:${lift(r.price,r)}px`:""}" data-model="${esc(String(f.id(r.p)))}">
       <div class="img">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="ph">${esc(r.b[0]||"?")}</span>`}</div>
       <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${r.shops} shop${r.shops>1?"s":""}</span>
       <div class="nm"><b>${esc(r.b)}</b>${esc(modelTitle(f.name(r.p),40).replace(new RegExp("^"+r.b+"\\s*","i"),""))}</div>
-      <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML(r.tech.slice(0,3))}</div>`:""}</div>
+      <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML((LAD.hl!=="none"&&r.tech.includes(LAD.hl)?[LAD.hl,...r.tech.filter(t=>t!==LAD.hl)]:r.tech).slice(0,3))}</div>`:""}</div>
       ${next&&chosen.length===1?`<span class="jump">+${ladEur(next.price-r.price)}</span>`:""}</div>`; };
   const cards=rows.map((r,k)=>cardHTML(r,k,true)).join("");
   // price shelves: one row per price band, cheapest band first, every brand side by side
@@ -9183,7 +9218,8 @@ function ladMapHTML(rows, chosen, col, host){
     return `<div class="lad-mrow" style="height:${H}px"><span class="rl">${esc(g.t)}<small>${g.items.length} model${g.items.length>1?"s":""}</small></span>
       ${pts.map(({r,x,L})=>{ const c=colourOf(r), e=ladEnergy(r.p), img=f.image(r.p);
         const tip=encodeURIComponent(`<b>${ladEur(r.price)}</b>${esc(r.b)} · ${esc(modelTitle(f.name(r.p),36))}<div style="color:var(--ink-soft);font-size:11.5px">${r.shops} shop${r.shops>1?"s":""} · ${esc(SITE_LABEL[normSite(f.site(r.p))]||"")} cheapest</div><div class="s">${(ladSpecs(r.p).match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("")}${r.tech&&r.tech.length?techChipsHTML(r.tech.slice(0,2)):""}</div>`);
-        return `<div class="lad-pt" style="--c:${c};left:${x}%;top:${10+L*laneH}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">
+        const hl=LAD.hl==="none"?"":(r.tech&&r.tech.includes(LAD.hl)?" hl":" dim");
+        return `<div class="lad-pt${hl}" style="--c:${c};left:${x}%;top:${10+L*laneH}px" data-model="${esc(String(f.id(r.p)))}" data-tip-html="${tip}">${hl===" hl"?`<span class="star" title="${esc(LAD.hl)}">★</span>`:""}
           <div class="ph">${img?`<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;x&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="x">${esc(r.b[0]||"?")}</span>`}</div>
           ${(bd=>bd?`<span class="ec" style="background:${bd.bg}">${esc(bd.t)}</span>`:"")(badge(r))}<span class="lb">${esc(label(r,g)).replace("\n","<small>")}${label(r,g).includes("\n")?"</small>":""}</span></div>`; }).join("")}</div>`; }).join("");
   const ticks=[]; for(let v=x0; v<=x1+1e-6; v+=st) ticks.push(v);
@@ -9205,6 +9241,7 @@ function ladBind(host){
   host.querySelector("#ladType")?.addEventListener("change",e=>{ LAD.type=e.target.value; if(state.dept==="cooking"){ LAD.mapRows=null; } renderLadder(); });
   host.querySelector("#ladSite")?.addEventListener("change",e=>{ LAD.site=e.target.value; renderLadder(); });
   host.querySelector("#ladTech")?.addEventListener("change",e=>{ LAD.tech=e.target.value; renderLadder(); });
+  host.querySelector("#ladHl")?.addEventListener("change",e=>{ LAD.hl=e.target.value; renderLadder(); });
   host.querySelector("#ladAdd")?.addEventListener("change",e=>{ if(e.target.value){ LAD.compare.push(e.target.value); renderLadder(); } });
   host.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{ LAD.view=b.dataset.view; renderLadder(); }));
   host.querySelector("#ladMapRows")?.addEventListener("change",e=>{ LAD.mapRows=e.target.value; renderLadder(); });
