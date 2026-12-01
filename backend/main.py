@@ -957,7 +957,8 @@ def ingest_missing_specs(request: Request, site: Optional[str] = None,
     """Products whose product page (PDP) should be read for specs the listing
     doesn't carry — the runner's spec pass visits them and pushes the spec
     table back via /api/ingest/specs. Most needed first: no energy class at
-    all, then a class only borrowed from another retailer, then thin specs.
+    all, then a class only borrowed from another retailer, then thin specs,
+    then pages with no technologies yet (their feature bullets carry them).
     A page read in the last 60 days is not asked for again."""
     token = os.getenv("INGEST_TOKEN", "")
     if not token or request.headers.get("X-Ingest-Token") != token:
@@ -978,10 +979,14 @@ def ingest_missing_specs(request: Request, site: Optional[str] = None,
             rank = 1
         elif n < 5:
             rank = 2
+        elif not specs.get("__tech") and not specs.get("__features"):
+            rank = 3          # no technologies yet: the page's feature bullets carry them
         else:
             continue
         ranked.append((rank, n, p))
-    ranked.sort(key=lambda t: (t[0], t[1]))
+    # within "no technologies", Plaisio first (its pages read fastest), then Kotsovolos
+    site_order = {"plaisio": 0, "kotsovolos": 1, "public": 2}
+    ranked.sort(key=lambda t: (t[0], site_order.get(t[2]["site"], 3) if t[0] == 3 else 0, t[1]))
     return [{"id": p["id"], "url": p["url"], "site": p["site"], "category": p["category"], "need": r}
             for r, _, p in ranked[:max(1, min(limit, 2000))]]
 

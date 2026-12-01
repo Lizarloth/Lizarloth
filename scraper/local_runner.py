@@ -542,8 +542,8 @@ def run_enrich_ids(site=None, limit=300):
 # each one's product page with the same per-site PDP scrapers the crawl path
 # uses, and pushes the full spec table to /api/ingest/specs, where it fills
 # the gaps under the listing specs. Each page is read once per 60 days.
-SPECS_LIMIT = 150          # product pages per run (backlog drains over a few days)
-SPECS_MINUTES = 25         # and never longer than this
+SPECS_LIMIT = 400          # product pages per run (backlog drains over a few days)
+SPECS_MINUTES = 35         # and never longer than this
 
 # browser fallback: label/value pairs from spec tables (dl, table rows, or a
 # row of two short cells), for pages whose HTML over HTTP carries no specs
@@ -561,6 +561,68 @@ document.querySelectorAll("div,li").forEach(el => { const k = el.children;
     if (a && b && !a.includes("\n") && !b.includes("\n")) put(a, b); } });
 return out;
 """
+
+
+# Technologies live in a product page's feature bullets ("Χαρακτηριστικά",
+# "Τεχνολογίες", highlights) and its description, not in the spec table.
+# Read them generically from the page HTML; the dashboard's technology rules
+# search this text. Saved as __features ("a|b|c") and __desc.
+_FEAT_HEAD = re.compile(r"ΧΑΡΑΚΤΗΡΙΣΤΙΚ|ΤΕΧΝΟΛΟΓ|ΠΛΕΟΝΕΚΤΗΜ|ΚΥΡΙΑ|ΛΕΙΤΟΥΡΓΙ|FEATURE|HIGHLIGHT|TECHNOLOG|BENEFIT", re.I)
+_FEAT_SKIP = re.compile(r"nav|menu|footer|header|breadcrumb|filter|cookie|cart|basket|related|recommend|similar|review|faq|newsletter", re.I)
+
+
+def _page_features(html):
+    try:
+        from bs4 import BeautifulSoup
+        soup = BeautifulSoup(html or "", "html.parser")
+    except Exception:
+        return {}
+    for bad in soup.select("script,style,noscript,svg,nav,header,footer"):
+        bad.decompose()
+
+    def skipped(el):
+        for a in el.parents:
+            meta = " ".join(a.get("class") or []) + " " + (a.get("id") or "")
+            if meta.strip() and _FEAT_SKIP.search(meta):
+                return True
+        return False
+
+    feats = []
+    def add(t):
+        t = re.sub(r"\s+", " ", t or "").strip(" •-–·:")
+        if 3 <= len(t) <= 120 and "€" not in t and t not in feats:
+            feats.append(t)
+    # 1. bullets under a features / technologies heading
+    for h in soup.find_all(["h1", "h2", "h3", "h4", "h5", "strong", "b", "button", "summary", "span", "p", "div"]):
+        txt = h.get_text(" ", strip=True)
+        if not txt or len(txt) > 60 or not _FEAT_HEAD.search(txt) or skipped(h):
+            continue
+        box = h.find_next(["ul", "ol"])
+        if box is not None and not skipped(box):
+            for li in box.find_all("li", limit=40):
+                add(li.get_text(" ", strip=True))
+    # 2. any other short bullet list in the page body (feature icons, highlights)
+    if len(feats) < 3:
+        for li in soup.find_all("li", limit=400):
+            if li.find(["ul", "ol", "a"]) or skipped(li):
+                continue
+            add(li.get_text(" ", strip=True))
+            if len(feats) >= 40:
+                break
+    desc = ""
+    m = soup.find("meta", attrs={"name": "description"}) or soup.find("meta", attrs={"property": "og:description"})
+    if m and m.get("content"):
+        desc = m["content"]
+    for el in soup.select("[class*=descr],[id*=descr],[class*=Descr],[class*=overview]"):
+        t = el.get_text(" ", strip=True)
+        if len(t) > len(desc) and not skipped(el):
+            desc = t
+    out = {}
+    if feats:
+        out["__features"] = "|".join(feats[:40])[:3000]
+    if desc:
+        out["__desc"] = re.sub(r"\s+", " ", desc).strip()[:1200]
+    return out
 
 
 def _pdp_specs(driver, site, url):
@@ -581,7 +643,24 @@ def _pdp_specs(driver, site, url):
             specs = {**(driver.execute_script(_SPEC_JS) or {}), **specs}
         except Exception as e:
             log(f"   ! {site} PDP render: {str(e)[:60]}")
-    return {k: v for k, v in specs.items() if k and v and not str(k).startswith("__")}
+    specs = {k: v for k, v in specs.items() if k and v and not str(k).startswith("__")}
+    # feature bullets + description (technologies): Plaisio over HTTP, others from the open page
+    try:
+        if site == "plaisio":
+            import httpx
+            html = httpx.get(url, timeout=30, follow_redirects=True, headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+                "Accept-Language": "el-GR,el;q=0.9,en;q=0.8"}).text
+        else:
+            if driver is None:
+                return specs
+            if driver.current_url.split("#")[0] != url:
+                driver.get(url); time.sleep(2)
+            html = driver.page_source
+        specs.update(_page_features(html))
+    except Exception as e:
+        log(f"   ! {site} features: {str(e)[:60]}")
+    return specs
 
 
 def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_sites=(), headless=True):
@@ -594,7 +673,7 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
         log("X 401 - INGEST_TOKEN does not match Railway."); return
     r.raise_for_status()
     items = [it for it in r.json() if it.get("site") not in skip_sites]
-    need = {0: "no energy class", 1: "energy borrowed from another shop", 2: "few specs"}
+    need = {0: "no energy class", 1: "energy borrowed from another shop", 2: "few specs", 3: "no technologies"}
     counts = ", ".join(f"{sum(1 for x in items if x.get('need') == k)} {v}" for k, v in need.items())
     log(f"=== Spec pass: {len(items)} product pages to read ({counts}) ===")
     if not items:
@@ -612,15 +691,28 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
             log(f"    ! spec push failed: {str(e)[:60]}")
         out.clear()
     try:
+        pub_empty = 0
         for i, it in enumerate(items, 1):
             if time.time() > t_end:
                 log(f"   time cap ({minutes} min) reached - the rest waits for the next run"); break
+            if it["site"] in skip_sites:
+                continue
             specs = _pdp_specs(driver, it["site"], it["url"])
+            if it["site"] == "public" and not specs:
+                pub_empty += 1
+                if pub_empty >= 5:
+                    log("   Public pages keep coming back empty (blocked?) - skipping Public for this run")
+                    skip_sites = tuple(skip_sites) + ("public",)
+            else:
+                pub_empty = 0
+            if it["site"] == "public" and not specs:
+                continue          # refused, not empty: don't record the visit, so it's asked for again
             out.append({"id": it["id"], "specs": specs})
             got += bool(specs)
             en = next((v for k, v in specs.items() if "νεργειακ" in k.lower() or "energy" in k.lower()), "")
             energy += bool(en)
-            log(f"  [{i}/{len(items)}] {it['site']:10} {len(specs):3} specs{'  energy '+en if en else ''}")
+            nf = len(str(specs.get("__features", "")).split("|")) if specs.get("__features") else 0
+            log(f"  [{i}/{len(items)}] {it['site']:10} {len(specs):3} specs{'  energy '+en if en else ''}{f'  {nf} features' if nf else ''}")
             if len(out) >= 25: push()
             time.sleep(DELAY)
         push()
