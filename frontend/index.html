@@ -1514,7 +1514,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S64</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S65</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -2345,7 +2345,7 @@ const BRANDS = ["WHIRLPOOL","SAMSUNG","LG","BOSCH","SIEMENS","PITSOS","DELONGHI"
   // smaller cooling / laundry brands seen in the listings (Nov 2026)
   "LA SOMMELIÈRE","TESLA","INDELB","XIAOMI","MIJIA","SANGIORGIO","FRIGELUX","MATSUI","MONDIN",
   "KITCHENAID","KENWOOD","HITACHI","GRUNDIG","PRIMO","FIRST AUSTRIA","LES PETITS CHAMPS",
-  "OPERA ITALIANA","EASYWASH","SOGO"];
+  "OPERA ITALIANA","EASYWASH","SOGO","AIRFORCE","LOFRA","LIFE","LEXICAL","HEINNER","GLEM GAS","GLEMGAS","NEOX","TURBOTRONIC","SENCOR","BERLINGER","TELEMAX","ARTEL","HENDI","MAYTAG","AMICA","KOENIG","TAURUS","PANASONIC","SAGE","AIWA","HOMEVERO","KORTING","SANDSTROM","VIDAXL","IQ"];
 
 let state = {products:[], laundry:[], cooking:[], dishwashing:[], history:[], alerts:[], srp:{}, demo:false, dept:"cooling"};
 /* every department's products (freshness, SRP matching, match review, MAP checks) */
@@ -2490,7 +2490,9 @@ function cookTierLabel(n){
 }
 
 /* tidy a scraped product name for display: trim trailing quotes/whitespace */
-function cleanName(s){ return String(s||"").replace(/^["'\s]+|["'\s]+$/g,"").trim() || "—"; }
+// shops' brand misspellings, fixed wherever a name is read ("WHIRPOOL" at Public)
+const NAME_FIXES=[[/\bWHIRPOOL\b/gi,m=>m===m.toUpperCase()?"WHIRLPOOL":"Whirlpool"]];
+function cleanName(s){ let t=String(s||"").replace(/^["'\s]+|["'\s]+$/g,"").trim(); for(const [re,to] of NAME_FIXES) t=t.replace(re,to); return t || "—"; }
 function num(v){ if(v==null) return null; const n=parseFloat(String(v).replace(/[^\d.,]/g,"").replace(/\.(?=\d{3})/g,"").replace(",",".")); return isNaN(n)?null:n; }
 function normSite(s){ s=(s||"").toLowerCase(); if(s.includes("kots"))return"kotsovolos"; if(s.includes("public"))return"public"; if(s.includes("plaisio"))return"plaisio"; return s||"other"; }
 function guessSite(u){ if(u.includes("kotsovolos"))return"kotsovolos"; if(u.includes("public.gr"))return"public"; if(u.includes("plaisio"))return"plaisio"; return ""; }
@@ -3330,7 +3332,22 @@ function cookFilterBarHTML(all, typePool){
 const DISH_CATS = new Set(["dw_free_60","dw_free_45","dw_bi_60","dw_bi_45","dw_compact"]);
 const DISH_TYPE_LABEL = {dw_free_60:"Freestanding 60 cm", dw_free_45:"Freestanding 45 cm",
                          dw_bi_60:"Built-in 60 cm", dw_bi_45:"Built-in 45 cm", dw_compact:"Compact"};
-const DISH_INTEG_LABEL = {fully:"Fully integrated", semi:"Semi-integrated"};
+const DISH_INTEG_LABEL = {fully:"Fully integrated", semi:"Semi-integrated", under:"Built-under"};
+/* Built-in dishwashers whose listing doesn't say semi or fully: read from the
+   product photos (Dec 2026; controls on the front = semi, plain door = fully),
+   keyed by model code so every shop's listing gets it. */
+const DISH_INTEG_PHOTO = {"CH3E7F0S":"semi","HV642D65":"fully","EEM48200IX":"semi","WSBC3M27X":"semi","BRI63491":"fully","SMP4ECC72S":"under","WH6UC11BS7A0X":"under","WH7IA115B2M3TUS0":"fully","D2IHD524A":"fully","BDIN38561P":"fully","WH6PB10BS7A0":"semi","EES47300IX":"semi","WH8IA15AM3TUS0":"fully","GI6200C2SG":"fully","EEM43300IX":"semi","E62LD200S":"fully","MDWES1433DB":"semi","MDWES1033DB":"semi","WH6PC11BS7A0":"semi","CIP3D9E0B":"fully","CH3C4F0S":"semi","HI520D10X":"semi","BDIN25321":"fully","DIS35023":"fully","DEB45E9MXB":"fully","PDWCE45FI45CM":"fully","PDWDE60FI60CM":"fully","WH6IA10BS7L0":"fully","G63000V":"fully","DB365TXS":"fully","AFI45102":"fully","PDWED45FI45CM":"fully","PDWFD60FI60CM":"fully","DFI46710":"fully","DB375TXS":"fully","DFI44800":"fully","DB273TX":"fully","FDW614LONGDOOR":"fully","DFI76960":"fully","DFI46960":"fully","DFI44850":"fully","MID45S120ES":"fully","WH7IPA15BM6L0":"fully","WIC3C33PFE":"fully","DB476TXS":"fully","WBC3C34PFX":"semi","DW60M6050SSEG":"semi","HV523E10":"fully","MID60S130":"fully","GI6200B2SN":"fully","GT6210D1SNM":"semi","CI3C6F1A1":"fully","EEC87400W":"fully","NG92IX20PK":"fully","WSIC3M27C":"fully","DB475TXS":"fully","WH6IC11BS7LA0":"fully","VS1010X":"semi","EEM48320L":"fully","SERIE6SMD6ECX21E":"fully","CI1C7SB1FA":"fully","GI7212A2SN":"fully"};
+/* manufacturers' code conventions, checked against listings that do say it (96% agree) */
+function dishIntegFromCode(p){
+  const m=extractModel(f.name(p)), b=m.brand, c=m.code||"", u=f.name(p).toUpperCase().replace(/\s+/g,"");
+  if(DISH_INTEG_PHOTO[c]) return DISH_INTEG_PHOTO[c];
+  if(["BOSCH","SIEMENS","BALAY"].includes(b)){ if(/^S[MPB][VDHE]|^SN\d\d[A-Z]?[VXH]/.test(c)) return "fully"; if(/^S[MPB]I|^SN5/.test(c)) return "semi"; if(/^SMP|^SMU|^SPU/.test(c)) return "under"; }
+  if(b==="NEFF"){ if(/^S14/.test(c)) return "semi"; if(/^S\d{3}/.test(c)) return "fully"; }
+  if(b==="PITSOS"){ if(/^DV/.test(c)) return "fully"; if(/^DI/.test(c)) return "semi"; }
+  if(b==="MIELE"){ if(/SCVI|SCVIXXL|VIXXL|\dVI/.test(u)) return "fully"; if(/SCI/.test(u)) return "semi"; }
+  if(b==="AEG"){ if(/^FS[EBKR]/.test(c)) return "fully"; if(/^FE[EBS]/.test(c)) return "semi"; }
+  return null;
+}
 const DISH_NOISE_BANDS = [["le42","≤ 42 dB",0,42.9],["43_44","43–44 dB",43,44.9],["45_46","45–46 dB",45,46.9],["47p","47 dB +",47,99]];
 function isDish(p){
   if(DISH_CATS.has(f.category(p))) return true;
@@ -3343,7 +3360,7 @@ function dishNorm(p){
   if(!DISH_CATS.has(type)) type = "dw_free_60";
   return p.__dnorm = {
     type, typeLabel: DISH_TYPE_LABEL[type],
-    install: g("Κατασκευή"), integration: g("Εντοιχισμός"),
+    install: g("Κατασκευή"), integration: g("Εντοιχισμός") || (/^dw_bi/.test(f.category(p)) ? dishIntegFromCode(p) : null),
     settings: lnum(g("Σερβίτσια")), width: lnum(g("Πλάτος (cm)")),
     energy: lEnergy(g("Ενεργειακή κλάση")), noise: lnum(g("Θόρυβος (dB)")),
     programs: lnum(g("Προγράμματα")), wifi: g("WiFi")==="yes",
@@ -4285,6 +4302,7 @@ function retailerTags(p, dept, kind){
   return [...new Set([...own, ...sib])];
 }
 function derivePrograms(p, dept){ return retailerTags(p, dept, "progs"); }
+const TECH_CANON={antibacterial:"Antibacterial", wifi:"WiFi", ledlighting:"LED lighting", nofrost:"No Frost", totalnofrost:"Total No Frost"};
 function deriveTech(p, dept){
   const H = techHay(p);
   const rules = dept==="laundry" ? TECH_RULES_LAUNDRY : dept==="cooking" ? TECH_RULES_COOKING
@@ -4295,10 +4313,11 @@ function deriveTech(p, dept){
   const s = f.specs(p) || {};
   if(s.pillar_water_supply && !out.includes("Water dispenser")) out.push(s.pillar_water_supply);
   if(s.pillar_dispenser==="Water + Ice"){ if(!out.includes("Water dispenser")) out.push("Water dispenser"); if(!out.includes("Ice maker")) out.push("Ice maker"); }
-  // retailer tags (own + same model elsewhere), de-duplicated case-insensitively
-  const seen = new Set(out.map(t=>t.toLowerCase()));
-  for(const t of retailerTags(p, dept, "tech")){ if(!seen.has(t.toLowerCase())){ seen.add(t.toLowerCase()); out.push(t); } }
-  return [...new Set(out)];
+  // retailer tags (own + same model elsewhere), de-duplicated ignoring case, spaces and hyphens
+  const key=t=>String(t).toLowerCase().replace(/[^a-z0-9α-ω]/g,"");
+  const seen = new Set(out.map(key));
+  for(const t of retailerTags(p, dept, "tech")){ const k=key(t); if(!seen.has(k)){ seen.add(k); out.push(TECH_CANON[k]||t); } }
+  return [...new Map(out.map(t=>[key(t),TECH_CANON[key(t)]||t])).values()];
 }
 function techChipsHTML(list){ return list.map(t=>`<span class="tech-chip">${esc(t)}</span>`).join(""); }
 
@@ -9071,9 +9090,9 @@ function ladCapText(p){
 /* dishwasher installation: freestanding / semi / fully built-in / compact */
 function ladInstall(p){
   const c=f.category(p); if(/^dw_free/.test(c)) return "Freestanding"; if(c==="dw_compact") return "Compact";
-  const i=dishNorm(p).integration; return i==="fully"?"Fully built-in": i==="semi"?"Semi built-in": /^dw_bi/.test(c)?"Built-in":null;
+  const i=dishNorm(p).integration; return i==="fully"?"Fully built-in": i==="semi"?"Semi built-in": i==="under"?"Built-under": /^dw_bi/.test(c)?"Built-in":null;
 }
-const LAD_INSTALL_SHORT={"Freestanding":"Free","Compact":"Compact","Fully built-in":"Full BI","Semi built-in":"Semi BI","Built-in":"BI"};
+const LAD_INSTALL_SHORT={"Freestanding":"Free","Compact":"Compact","Fully built-in":"Full BI","Semi built-in":"Semi BI","Built-under":"Under","Built-in":"BI"};
 /* the one cooking spec that matters per type, for the corner badge */
 function ladCookKey(p){
   const n=cookingNorm(p);
@@ -9093,7 +9112,7 @@ function ladRowDims(){
     ["rpm","Spin speed",p=>num(laundryNorm(p).rpm," rpm",200)], ["depth","Depth",(p,r)=>{ const d=r?ladDepth(r):ladDepthOf(p); return d? (d<50?{k:1,t:"Slim < 50 cm"}:d<58?{k:2,t:"50–57 cm"}:{k:3,t:"58 cm +"}) : null; }], type];
   if(state.dept==="dishwashing") return [
     ["settings","Place settings",p=>num(dishNorm(p).settings," sets",1)],
-    ["install","Installation",p=>{ const t=ladInstall(p); return t?{k:{"Fully built-in":5,"Semi built-in":4,"Built-in":3,"Freestanding":2,"Compact":1}[t],t}:null; }],
+    ["install","Installation",p=>{ const t=ladInstall(p); return t?{k:{"Fully built-in":6,"Semi built-in":5,"Built-under":4,"Built-in":3,"Freestanding":2,"Compact":1}[t],t}:null; }],
     energy, type];
   if(state.dept==="cooking"){
     const t=LAD.type, w=["width","Width",p=>num(cookingNorm(p).width," cm",10)];
