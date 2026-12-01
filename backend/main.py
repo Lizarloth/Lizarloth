@@ -968,9 +968,13 @@ def ingest_missing_specs(request: Request, site: Optional[str] = None,
               .filter(Product.pdp_specs_at != None).all() if at and at >= fresh}
     ranked = []
     for p in list_products(db):
-        if p["id"] in recent or not p.get("url") or (site and p["site"] != site):
+        if not p.get("url") or (site and p["site"] != site):
             continue
         specs = p.get("specs") or {}
+        # read recently: skip, unless it was read before feature bullets were kept
+        # and still has no technologies (then read it once more)
+        if p["id"] in recent and (specs.get("__pv") or specs.get("__tech") or specs.get("__features")):
+            continue
         n = sum(1 for k in specs if not str(k).startswith("__"))
         labelled = p["category"] not in _NO_ENERGY_LABEL
         if labelled and not _energy_class(specs):
@@ -1012,8 +1016,12 @@ def ingest_specs(payload: SpecsPayload, request: Request, db: Session = Depends(
             product = None
         if not product:
             continue
-        specs = {str(k)[:80]: str(v)[:200] for k, v in (it.get("specs") or {}).items()
-                 if k and v and not str(k).startswith("__")}
+        # the page's feature bullets and description carry the technologies: keep them
+        # (longer limits); other "__" keys are internal to the runner and stay out
+        keep = {"__features": 3000, "__desc": 1200}
+        specs = {str(k)[:80]: str(v)[:keep.get(str(k), 200)] for k, v in (it.get("specs") or {}).items()
+                 if k and v and (not str(k).startswith("__") or str(k) in keep)}
+        specs["__pv"] = "2"   # read with features kept (pages read before this are asked for again once)
         if specs:
             old = {}
             try:

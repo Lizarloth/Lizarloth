@@ -1499,6 +1499,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="benchmark"><span class="ico" data-ico="benchmark"></span> Benchmark</button>
     <button data-page="pindex"><span class="ico" data-ico="segments"></span> Price index</button>
     <button data-page="ladder"><span class="ico" data-ico="benchmark"></span> Assortment ladder</button>
+    <button data-page="vs"><span class="ico" data-ico="benchmark"></span> 1 vs 1</button>
     <button data-page="gaps"><span class="ico" data-ico="mysku"></span> Segments &amp; gaps</button>
     <button data-page="shelf"><span class="ico" data-ico="brands"></span> Shelf share</button>
     <button data-page="perception"><span class="ico" data-ico="brands"></span> Brand perception</button>
@@ -1514,7 +1515,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S68</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-01-S69</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -1922,6 +1923,12 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <h2 class="page-title" id="ladTitle">Assortment ladder</h2>
     <p class="page-sub">Every model of a brand, cheapest to dearest, with its key specs. Add up to three brands to see where their ranges overlap and where each one sits alone.</p>
     <div id="ladder"></div>
+  </section>
+
+  <section class="page" id="page-vs">
+    <h2 class="page-title">1 vs 1</h2>
+    <p class="page-sub">Two models side by side: price at each shop, key specs and technologies. The bubbles show where each one wins.</p>
+    <div id="vsHost"></div>
   </section>
 
   <section class="page" id="page-pindex">
@@ -3786,7 +3793,7 @@ function renderModelPanel(p, keepScroll){
   document.getElementById("mpHead").innerHTML = `${img?`<img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">`:'<span class="mp-ph"></span>'}
     <div style="min-width:0"><div class="mp-title">${esc(modelTitle(f.name(p),60))}${mine?' <span class="mine-tag" style="display:inline-block;background:var(--cobalt);color:#fff;font:700 11px \'Hanken Grotesk\';padding:2px 7px;border-radius:99px;vertical-align:middle">YOURS</span>':""}</div>
     <div class="mp-sub">${esc(DEPT_NAME[dept]||dept)}${type?" · "+esc(type):""} · ${members.length} listing${members.length!==1?"s":""}${rating?" · "+ratingChipHTML(rating):""} ${ratingBadgesHTML(badges)}</div>
-    <div class="mp-sub" style="font-size:11.5px">${esc(short(f.name(p),110))}</div></div>`;
+    <div class="mp-sub" style="font-size:11.5px">${esc(short(f.name(p),110))}</div><button class="vs-open" data-vs-open="${esc(String(f.id(p)))}">⇄ Compare 1 vs 1</button></div>`;
 
   // --- price history (this model's listings, one line per retailer)
   const ids=new Set(members.map(q=>String(f.id(q))));
@@ -3906,6 +3913,7 @@ function renderAll(){
   const vis=id=>{ const el=document.getElementById(id); return el && el.classList.contains("visible"); };
   if(vis("page-pindex")) safeRender("pindex",renderPriceIndex);
   if(vis("page-ladder") && typeof renderLadder==="function") safeRender("ladder",renderLadder);
+  if(vis("page-vs") && typeof renderVs==="function") safeRender("vs",renderVs);
   if(vis("page-promofreq")) safeRender("promofreq",renderPromoFreq);
   if(vis("page-shelf")) safeRender("shelf",renderShelf);
   if(vis("page-gaps")) safeRender("gaps",renderGaps);
@@ -9275,5 +9283,571 @@ function ladBind(host){
   });
 }
 </script>
+<style id="vs-css">
+/* ============ 1 vs 1 ============ */
+.vs-pick{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;margin:6px 0 16px}
+.vs-search{position:relative}
+.vs-search input{width:100%;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--frost);color:var(--ink);padding:0 12px;font:500 14px 'Hanken Grotesk',sans-serif}
+.vs-res{position:absolute;z-index:30;left:0;right:0;top:46px;border:1px solid var(--line);border-radius:12px;background:var(--frost);box-shadow:var(--shadow);overflow:hidden}
+.vs-res button{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:7px 10px;border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:500 13px 'Hanken Grotesk',sans-serif}
+.vs-res button:hover,.vs-res button:focus{background:var(--soft-bg)}
+.vs-res img,.vs-res .ph{width:38px;height:38px;border-radius:8px;background:#fff;object-fit:contain}
+.vs-res b{font:700 13px 'Bricolage Grotesque',sans-serif;white-space:nowrap}
+.vs-mid{display:flex;gap:6px}
+.vs-mid button{height:38px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink);font:600 12.5px 'Hanken Grotesk',sans-serif;cursor:pointer}
+.vs-hero{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);gap:0;align-items:stretch;margin-bottom:14px}
+.vs-card{position:relative;border:1px solid var(--line);border-radius:20px;padding:16px;background:var(--frost);display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px;align-items:center;cursor:pointer;min-width:0}
+[data-theme="dark"] .vs-card{background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.015));border-color:rgba(255,255,255,.09)}
+.vs-card .img{height:130px;border-radius:14px;background:#fff;display:grid;place-items:center;overflow:hidden}
+.vs-card .img img{max-width:90%;max-height:120px;object-fit:contain}
+.vs-card .brand{font:800 12px 'Bricolage Grotesque',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--cobalt)}
+.vs-card.b .brand{color:var(--aqua)}
+.vs-card .model{font:700 17px/1.2 'Bricolage Grotesque',sans-serif;margin:2px 0 6px;overflow-wrap:anywhere}
+.vs-card .price{font:800 30px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.vs-card .sub{font-size:12.5px;color:var(--ink-soft);margin-top:4px}
+.vs-card .gap{position:absolute;top:-11px;right:14px;padding:5px 11px;border-radius:99px;font:700 12px 'Hanken Grotesk',sans-serif;background:var(--mint);color:#06210F;box-shadow:0 6px 16px -6px var(--mint)}
+.vs-card .mine{display:inline-block;margin-left:6px;font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:2px 6px;border-radius:5px;background:var(--cobalt-soft);color:var(--cobalt);vertical-align:2px}
+.vs-vs{display:grid;place-items:center;font:800 20px 'Bricolage Grotesque',sans-serif;color:var(--ink-faint)}
+.vs-bubbles{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.vs-bub{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:99px;font:600 13px 'Hanken Grotesk',sans-serif;border:1px solid var(--line);background:var(--frost)}
+.vs-bub i{width:9px;height:9px;border-radius:50%;flex:none}
+.vs-bub.a{border-color:color-mix(in srgb,var(--cobalt) 55%,transparent);background:color-mix(in srgb,var(--cobalt) 12%,var(--frost))}
+.vs-bub.b{border-color:color-mix(in srgb,var(--aqua) 55%,transparent);background:color-mix(in srgb,var(--aqua) 12%,var(--frost))}
+.vs-bub.a i{background:var(--cobalt)} .vs-bub.b i{background:var(--aqua)}
+.vs-table{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--frost)}
+[data-theme="dark"] .vs-table{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.vs-sec{padding:10px 16px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.vs-row{display:grid;grid-template-columns:minmax(0,1fr) 170px minmax(0,1fr);align-items:center;min-height:44px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.vs-row .k{text-align:center;font:600 12.5px 'Hanken Grotesk',sans-serif;color:var(--ink-soft);padding:0 6px}
+.vs-row .v{padding:8px 16px;font:600 14px 'Hanken Grotesk',sans-serif;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:8px;min-width:0}
+.vs-row .v.l{justify-content:flex-end;text-align:right}
+.vs-row .v .w{padding:4px 10px;border-radius:99px}
+.vs-row .v.win.l .w{background:color-mix(in srgb,var(--cobalt) 16%,transparent);color:var(--cobalt);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cobalt) 45%,transparent)}
+.vs-row .v.win.r .w{background:color-mix(in srgb,var(--aqua) 16%,transparent);color:var(--aqua);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--aqua) 45%,transparent)}
+.vs-row.diff{background:color-mix(in srgb,var(--aqua) 4%,transparent)}
+.vs-row .no{color:var(--ink-faint)}
+.vs-row .yes{color:var(--mint);font-weight:800}
+.vs-empty{padding:30px;text-align:center;color:var(--ink-soft)}
+.vs-open{margin-top:8px;height:32px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink);font:600 12.5px 'Hanken Grotesk',sans-serif;cursor:pointer}
+@media(max-width:760px){
+  .vs-pick{grid-template-columns:1fr}.vs-mid{justify-content:center}
+  .vs-hero{grid-template-columns:1fr 1fr;gap:10px}.vs-vs{display:none}
+  .vs-card{grid-template-columns:1fr;padding:12px}.vs-card .img{height:100px}.vs-card .price{font-size:22px}.vs-card .model{font-size:14px}
+  .vs-row{grid-template-columns:minmax(0,1fr) 92px minmax(0,1fr)}.vs-row .v{padding:8px 10px;font-size:13px}.vs-row .k{font-size:11px}
+}
+
+/* ---- poster: two big photos, spec bubbles pointing at them, price underneath ---- */
+.vp{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);align-items:stretch;margin:4px 0 22px;border-radius:26px;padding:26px 22px 22px;
+  background:radial-gradient(60% 70% at 25% 40%,color-mix(in srgb,var(--cobalt) 14%,transparent),transparent 70%),radial-gradient(60% 70% at 75% 40%,color-mix(in srgb,var(--aqua) 14%,transparent),transparent 70%),var(--frost);border:1px solid var(--line)}
+[data-theme="dark"] .vp{background:radial-gradient(55% 65% at 25% 42%,rgba(45,212,191,.13),transparent 70%),radial-gradient(55% 65% at 75% 42%,rgba(251,146,60,.12),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.01));border-color:rgba(255,255,255,.08)}
+.vp-side{min-width:0;display:flex;flex-direction:column;align-items:stretch}
+.vp-head{text-align:center;margin-bottom:6px}
+.vp-brand{font:800 13px 'Bricolage Grotesque',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cobalt)}
+.vp-side.b .vp-brand{color:var(--aqua)}
+.vp-brand .mine{display:inline-block;margin-left:7px;font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;padding:2px 6px;border-radius:5px;background:var(--cobalt-soft);color:var(--cobalt);vertical-align:2px}
+.vp-model{font:700 20px/1.2 'Bricolage Grotesque',sans-serif;margin-top:3px;overflow-wrap:anywhere}
+.vp-type{font-size:12.5px;color:var(--ink-soft);margin-top:2px}
+.vp-stage{position:relative;height:430px;margin:8px 0 4px}
+.vp-plate{position:absolute;top:22px;bottom:22px;width:50%;border-radius:28px;background:#fff;display:grid;place-items:center;overflow:hidden;cursor:pointer;
+  box-shadow:0 30px 60px -28px color-mix(in srgb,var(--cobalt) 70%,transparent),0 0 0 1px rgba(0,0,0,.04)}
+.vp-side.a .vp-plate{right:2%}.vp-side.b .vp-plate{left:2%;box-shadow:0 30px 60px -28px color-mix(in srgb,var(--aqua) 70%,transparent),0 0 0 1px rgba(0,0,0,.04)}
+.vp-plate img{max-width:86%;max-height:92%;object-fit:contain;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.vp-plate:hover img{transform:scale(1.04)}
+.vp-bub{position:absolute;width:41%;transform:translateY(-50%);padding:8px 12px;border-radius:14px;background:var(--frost);border:1px solid var(--line);box-shadow:var(--shadow);z-index:2}
+[data-theme="dark"] .vp-bub{background:rgba(18,24,28,.88);backdrop-filter:blur(6px);border-color:rgba(255,255,255,.1)}
+.vp-side.a .vp-bub{left:0}.vp-side.b .vp-bub{right:0;text-align:right}
+.vp-bub .k{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.vp-bub .v{font:700 16px/1.25 'Bricolage Grotesque',sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.vp-bub.win{border-color:color-mix(in srgb,var(--cobalt) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--cobalt) 30%,transparent),0 10px 28px -10px color-mix(in srgb,var(--cobalt) 70%,transparent)}
+.vp-side.b .vp-bub.win{border-color:color-mix(in srgb,var(--aqua) 60%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--aqua) 30%,transparent),0 10px 28px -10px color-mix(in srgb,var(--aqua) 70%,transparent)}
+.vp-bub.win .v{color:var(--cobalt)}.vp-side.b .vp-bub.win .v{color:var(--aqua)}
+.vp-bub .star{font-size:11px;margin-left:4px}
+.vp-lines{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
+.vp-lines path{fill:none;stroke-width:1.6;stroke-linecap:round}
+.vp-price{text-align:center;margin-top:4px}
+.vp-price .big{display:inline-block;font:800 46px/1 'Bricolage Grotesque',sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.vp-price .gap{display:inline-block;margin-left:10px;vertical-align:14px;padding:5px 11px;border-radius:99px;font:700 12.5px 'Hanken Grotesk',sans-serif;background:var(--mint);color:#06210F;box-shadow:0 6px 16px -6px var(--mint)}
+.vp-price .shops{margin-top:8px;display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
+.vp-price .shops span{font:600 12px 'Hanken Grotesk',sans-serif;padding:4px 9px;border-radius:99px;border:1px solid var(--line);color:var(--ink-soft)}
+.vp-price .shops span.low{color:var(--ink);border-color:color-mix(in srgb,var(--mint) 55%,transparent)}
+.vp-vs{display:grid;place-items:center}
+.vp-vs b{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font:800 17px 'Bricolage Grotesque',sans-serif;color:var(--ink);background:var(--frost);border:1px solid var(--line);box-shadow:var(--shadow)}
+.vs-sec2{font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);margin:6px 2px 10px}
+@media (prefers-reduced-motion:no-preference){
+  .vp-bub{animation:vpIn .55s cubic-bezier(.2,.8,.2,1) both}
+  .vp-side.a .vp-bub{--dx:-14px}.vp-side.b .vp-bub{--dx:14px}
+  .vp-lines path{stroke-dasharray:var(--len);stroke-dashoffset:var(--len);animation:vpDraw .7s .25s ease-out forwards}
+  .vp-plate{animation:vpPop .6s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes vpIn{from{opacity:0;transform:translate(var(--dx),-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes vpDraw{to{stroke-dashoffset:0}}
+@keyframes vpPop{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+@media(max-width:860px){
+  .vp{grid-template-columns:1fr;padding:18px 14px;gap:6px}
+  .vp-vs{margin:4px 0}
+  .vp-stage{height:auto;display:flex;flex-direction:column;gap:8px}
+  .vp-plate{position:relative;inset:auto!important;width:100%;height:230px;order:-1}
+  .vp-bubs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vp-bub{position:relative;width:auto;top:auto!important;left:auto!important;right:auto!important;transform:none;text-align:left!important;animation:none}
+  .vp-lines{display:none}
+  .vp-price .big{font-size:38px}
+}
+
+/* ---- alive: float, floor shadow, glint, tilt, pulsing dots ---- */
+.vp-stage{perspective:1000px}
+.vp-plate{transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.8,.2,1),box-shadow .35s}
+.vp-plate .flt{position:relative;width:100%;height:100%;display:grid;place-items:center}
+.vp-plate .flt img{position:relative;z-index:1}
+.vp-plate .floor{position:absolute;left:50%;bottom:6%;width:46%;height:16px;margin-left:-23%;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.28),transparent);z-index:0}
+.vp-plate::after{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.65) 48%,transparent 60%);background-size:250% 100%;background-position:150% 0;mix-blend-mode:soft-light}
+.vp-plate .glare{position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:inherit;opacity:0;transition:opacity .3s;
+  background:radial-gradient(40% 40% at var(--gx,50%) var(--gy,30%),rgba(255,255,255,.55),transparent 70%);mix-blend-mode:soft-light}
+.vp-stage:hover .vp-plate .glare{opacity:1}
+.vp-lines .pulse{transform-box:fill-box;transform-origin:center}
+@media (prefers-reduced-motion:no-preference){
+  .vp-plate .flt{animation:vpFloat 6s ease-in-out infinite}
+  .vp-side.b .vp-plate .flt{animation-delay:-3s}
+  .vp-plate .floor{animation:vpFloor 6s ease-in-out infinite}
+  .vp-side.b .vp-plate .floor{animation-delay:-3s}
+  .vp-plate::after{animation:vpGlint 7s ease-in-out 1.2s infinite}
+  .vp-side.b .vp-plate::after{animation-delay:4.7s}
+  .vp-plate{animation:vpPop .6s cubic-bezier(.2,.8,.2,1) backwards,vpBreath 6s ease-in-out .6s infinite}
+  .vp-side.b .vp-plate{animation-delay:0s,-2.4s}
+  .vp-lines .pulse{animation:vpPulse 2.2s ease-out infinite}
+  .vp-bub.win{animation:vpIn .55s cubic-bezier(.2,.8,.2,1) both,vpBob 5s ease-in-out 1s infinite}
+}
+@keyframes vpFloat{0%,100%{transform:translateY(3px)}50%{transform:translateY(-4px)}}
+@keyframes vpFloor{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
+@keyframes vpGlint{0%{background-position:150% 0}22%,100%{background-position:-60% 0}}
+@keyframes vpBreath{0%,100%{box-shadow:0 30px 60px -28px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}50%{box-shadow:0 34px 80px -22px var(--vpc),0 0 0 1px rgba(0,0,0,.04)}}
+@keyframes vpPulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.4);opacity:0}}
+@keyframes vpBob{0%,100%{transform:translate(0,-50%)}50%{transform:translate(0,calc(-50% - 3px))}}
+.vp-side.a{--vpc:color-mix(in srgb,var(--cobalt) 70%,transparent)}.vp-side.b{--vpc:color-mix(in srgb,var(--aqua) 70%,transparent)}
+@media(max-width:860px){.vp-bub.win{animation:none}}
+
+/* ---- even parameters, extras, multi-model ---- */
+.vp-stage{height:var(--sh,440px)}
+.vp-bubs{position:absolute;top:0;bottom:0;width:41%;display:flex;flex-direction:column;justify-content:center;gap:9px;z-index:2}
+.vp-side.a .vp-bubs{left:0}.vp-side.b .vp-bubs{right:0}
+.vp-bub{position:relative;width:auto;transform:none;left:auto!important;right:auto!important}
+.vp-div{font:700 9.5px 'JetBrains Mono',monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint);margin:8px 2px 0;display:flex;align-items:center;gap:8px}
+.vp-div::after{content:"";flex:1;height:1px;background:var(--line)}
+.vp-side.b .vp-div{flex-direction:row-reverse}
+.vp-none{font-size:12.5px;color:var(--ink-faint);padding:4px 2px}
+.vp-side.b .vp-none{text-align:right}
+@keyframes vpIn{from{opacity:0;transform:translateX(var(--dx))}to{opacity:1;transform:none}}
+@keyframes vpBob{0%,100%{transform:none}50%{transform:translateY(-3px)}}
+@keyframes vpFloat{0%,100%{transform:translateY(2px)}50%{transform:translateY(-9px)}}
+.vp-price .more{display:inline-block;margin-left:10px;vertical-align:14px;padding:5px 11px;border-radius:99px;font:700 12.5px 'Hanken Grotesk',sans-serif;border:1px solid var(--line);color:var(--ink-soft)}
+.vs-pick2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 16px}
+.vs-pick2 .vs-search{flex:1 1 240px;min-width:200px}
+.vs-chip{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 6px 0 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 10%,var(--frost));font:600 13px 'Hanken Grotesk',sans-serif}
+.vs-chip i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.vs-chip button{width:26px;height:26px;border-radius:50%;border:0;background:transparent;color:var(--ink-soft);font-size:16px;cursor:pointer}
+.vs-chip button:hover{background:var(--soft-bg);color:var(--ink)}
+.vs-btn{height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink);font:600 12.5px 'Hanken Grotesk',sans-serif;cursor:pointer}
+/* line-up (3-5 models) */
+.vl{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px;margin:4px 0 22px;padding:24px 18px 20px;border-radius:26px;border:1px solid var(--line);background:var(--frost)}
+[data-theme="dark"] .vl{background:radial-gradient(70% 60% at 50% 35%,rgba(45,212,191,.08),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.01));border-color:rgba(255,255,255,.08)}
+.vl-col{position:relative;min-width:0;display:flex;flex-direction:column;align-items:stretch;text-align:center}
+.vl-col .vp-brand{color:var(--c)} .vl-col .vp-model{font-size:16px}
+.vl-x{position:absolute;top:-10px;right:-4px;width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--frost);color:var(--ink-soft);cursor:pointer;z-index:5;font-size:15px}
+.vl-x:hover{color:var(--ink)}
+.vl-stage{height:auto!important;margin:10px 0 8px}
+.vl-photo{position:relative!important;inset:auto!important;width:100%!important;height:250px;--vpc:color-mix(in srgb,var(--c) 70%,transparent);box-shadow:0 30px 60px -28px var(--vpc),0 0 0 1px rgba(0,0,0,.04)!important}
+.vl-pins{position:absolute;inset:0;z-index:3;pointer-events:none}
+.vl-pin{position:absolute;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 28%,transparent),0 2px 6px rgba(0,0,0,.3);pointer-events:auto;opacity:0;transition:transform .25s,opacity .4s}
+.vl-pin.on{opacity:1}
+.vl-pin::before{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--c);opacity:0}
+.vl-pin::after{content:attr(title);position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);white-space:nowrap;padding:4px 9px;border-radius:8px;background:rgba(10,14,18,.92);color:#fff;font:600 11.5px 'Hanken Grotesk',sans-serif;opacity:0;pointer-events:none;transition:opacity .2s}
+.vl-pin:hover::after,.vl-pin.hot::after{opacity:1}
+.vl-pin.hot{transform:scale(1.45);z-index:2}
+@media (prefers-reduced-motion:no-preference){ .vl-pin::before{animation:vpPulse 2.4s ease-out infinite} }
+.vl-col .vp-price .big{font-size:32px}.vl-col .vp-price .gap,.vl-col .vp-price .more{vertical-align:8px;margin-left:6px}
+.vl-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:10px}
+.vl-chips span{padding:4px 9px;border-radius:99px;border:1px solid var(--line);font:600 12px 'Hanken Grotesk',sans-serif;color:var(--ink-soft)}
+.vl-chips span.win{border-color:var(--c);color:var(--c)}
+/* the table, one column per model */
+.vt{border:1px solid var(--line);border-radius:18px;overflow-x:auto;background:var(--frost)}
+[data-theme="dark"] .vt{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.vt-in{min-width:calc(160px + var(--cols) * 130px)}
+.vt-row{display:grid;grid-template-columns:minmax(130px,190px) repeat(var(--cols),minmax(120px,1fr));align-items:center;min-height:44px;border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.vt-row .k{padding:8px 16px;font:600 12.5px 'Hanken Grotesk',sans-serif;color:var(--ink-soft)}
+.vt-row .c{padding:8px 10px;text-align:center;font:600 14px 'Hanken Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.vt-row .c span{display:inline-block;padding:4px 10px;border-radius:99px}
+.vt-row .c.win span{background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.vt-row.diff{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.vt-row .no{color:var(--ink-faint);font-style:normal}
+.vt-row .yes{color:var(--mint)}
+.vt-row[data-tech]:hover{background:color-mix(in srgb,var(--mint) 7%,transparent)}
+.vt-head{border-top:0}
+.vt-who{display:inline-flex!important;flex-direction:column;align-items:center;gap:2px;font:800 12px 'Bricolage Grotesque',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--c)}
+.vt-who i{width:22px;height:4px;border-radius:4px;background:var(--c);margin-bottom:4px}
+.vt-who small{font:600 11.5px 'Hanken Grotesk',sans-serif;letter-spacing:0;text-transform:none;color:var(--ink-soft)}
+.vt-sec{padding:10px 16px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint);background:color-mix(in srgb,var(--ink) 4%,transparent);border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+@media(max-width:860px){
+  .vp-stage{height:auto}
+  .vp-bubs{position:static;width:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .vp-div{grid-column:1/-1}
+  .vl{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:80%;overflow-x:auto;scroll-snap-type:x mandatory;padding:18px 12px}
+  .vl-col{scroll-snap-align:center}
+  .vt-row .k{position:sticky;left:0;z-index:1;background:var(--frost)}
+}
+</style>
+<script id="vs-js">
+/* =========================================================
+   1 VS 1: two models side by side - price at each shop, the department's
+   key specs and the technologies, with the better side marked and the
+   differences pulled out as bubbles.
+   ========================================================= */
+const VS={dept:null, a:null, b:null};
+const vsEur=v=>v==null?"–":"€"+Math.round(v).toLocaleString("el-GR");
+const vsShops=["kotsovolos","plaisio","public"];
+function vsFind(id){ return id==null?null:allProducts().find(p=>String(f.id(p))===String(id))||null; }
+function vsOffers(p){ let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const m=[p,...sib].filter(q=>f.price(q)!=null); const by={};
+  m.forEach(q=>{ const s=normSite(f.site(q)); if(by[s]==null||f.price(q)<by[s]) by[s]=f.price(q); }); return by; }
+let _vsBestC=new Map();
+function vsBest(p){ const k=String(f.id(p)); if(_vsBestC.has(k)) return _vsBestC.get(k);
+  /* cheap path: one listing per model unless the model is matched across shops */
+  let r=f.price(p); try{ const o=vsOffers(p), v=Object.values(o); if(v.length) r=Math.min(...v); }catch(_){}
+  _vsBestC.set(k,r); return r; }
+function vsEnergyRank(e){ if(!e) return null; const i="ABCDEFG".indexOf(String(e)[0]); return i<0?null:i*4-(String(e).length-1); }
+/* department rows: [label, value(p), better: "high" | "low" | "energy" | null, unit] */
+function vsRows(dept){
+  const E=p=>ladEnergy(p);
+  if(dept==="laundry") return [
+    ["Capacity",p=>{const n=laundryNorm(p);let v=n.type==="dryer"?n.dry_kg:n.wash_kg;if(v==null){const m=f.name(p).match(/(\d{1,2}(?:[.,]5)?)\s*KG/i);if(m)v=parseFloat(m[1].replace(",","."));}return v;},"high"," kg"],
+    ["Energy class",E,"energy",""],
+    ["Spin speed",p=>{const r=laundryNorm(p).rpm;return r==null?null:r<10?Math.round(r*1000):r;},"high"," rpm"],
+    ["Depth",p=>{const ms=[p,...sameModelOthers(p)];for(const q of ms){const d=ladDepthOf(q);if(d)return d;}return null;},"low"," cm"],
+    ["Programs",p=>{const v=parseInt(laundryNorm(p).programs);return isNaN(v)?null:v;},"high",""],
+    ["Loading",p=>({front:"Front",top:"Top"}[laundryNorm(p).loader]||null),null,""]];
+  if(dept==="dishwashing") return [
+    ["Place settings",p=>dishNorm(p).settings,"high",""],
+    ["Installation",p=>ladInstall(p),null,""],
+    ["Energy class",E,"energy",""],
+    ["Noise",p=>dishNorm(p).noise,"low"," dB"],
+    ["Programs",p=>dishNorm(p).programs,"high",""],
+    ["Width",p=>dishNorm(p).width,null," cm"]];
+  if(dept==="cooking") return [
+    ["Capacity",p=>cookingNorm(p).lt,"high"," L"],
+    ["Cleaning",p=>{const c=(cookingNorm(p).clean||[]).filter(x=>x&&x!=="none");return c.length?c.map(x=>COOK_CLEAN_LABEL[x]||x).join(", "):null;},null,""],
+    ["Hob",p=>{const h=cookingNorm(p).hob;return h?(COOK_HOB_LABEL[h]||h):null;},null,""],
+    ["Zones",p=>cookingNorm(p).zones,null,""],
+    ["Airflow",p=>cookingNorm(p).airflow,"high"," m³/h"],
+    ["Fuel",p=>{const v=cookingNorm(p).fuel;return v?(COOK_FUEL_LABEL[v]||v):null;},null,""],
+    ["Width",p=>cookingNorm(p).width,null," cm"],
+    ["Energy class",E,"energy",""]];
+  const N=p=>{ for(const q of [p,...sameModelOthers(p)]){ const n=normalize(q); if(n.height&&n.width) return n; } return normalize(p); };
+  return [
+    ["Net capacity",p=>{const c=N(p).capacity||normalize(p).capacity;return c?Math.round(c):null;},"high"," L"],
+    ["Energy class",E,"energy",""],
+    ["Height",p=>{const h=N(p).height;return h?Math.round(h):null;},null," cm"],
+    ["Width",p=>{const w=N(p).width;return w?Math.round(w):null;},null," cm"],
+    ["Noise",p=>normalize(p).noise,"low"," dB"],
+    ["Cooling",p=>normalize(p).cooling||null,null,""],
+    ["Colour",p=>normalize(p).color||null,null,""]];
+}
+function vsWinner(kind,va,vb){
+  if(va==null||vb==null||va===vb||!kind) return 0;
+  if(kind==="energy"){ const ra=vsEnergyRank(va), rb=vsEnergyRank(vb); if(ra==null||rb==null||ra===rb) return 0; return ra<rb?1:2; }
+  const a=parseFloat(va), b=parseFloat(vb); if(isNaN(a)||isNaN(b)||a===b) return 0;
+  return (kind==="high"?a>b:a<b)?1:2;
+}
+/* closest rival: same specs first (as on the Price index), else same type, nearest capacity and price */
+function vsSuggestRival(a, ex){
+  const dept=deptOf(a), L=deptListOf(dept).filter(p=>f.price(p)!=null && !isClearance(p));
+  const ba=ladBrand(a), pa=vsBest(a), ta=dept==="cooling"?categorize(a):f.category(a);
+  const mineA=isMyBrand(a);
+  const exB=new Set((ex||[]).map(id=>vsFind(id)).filter(Boolean).map(ladBrand));
+  let pool=L.filter(p=>ladBrand(p)!==ba && !exB.has(ladBrand(p)) && (!mineA||!isMyBrand(p)) && (dept==="cooling"?categorize(p):f.category(p))===ta);
+  let same=[]; try{ same=pool.filter(p=>sameSpecRival(dept,a,p)); }catch(_){}
+  if(same.length) pool=same;
+  else if(dept==="cooking"){ const k=cookTier(cookingNorm(a)); const t=pool.filter(p=>cookTier(cookingNorm(p))===k); if(t.length) pool=t; }
+  return pool.sort((x,y)=>Math.abs(vsBest(x)-pa)-Math.abs(vsBest(y)-pa))[0]||null;
+}
+
+/* poster bubbles for one side: key specs first, then technologies only this side has */
+/* where each spec / technology physically lives on the appliance, as a point
+   inside the product's outline (0-1 across, 0-1 down) for a front-facing photo */
+function vsPartMap(p, dept){
+  const P=(name,x,y)=>({name,x,y});
+  if(dept==="laundry"){
+    const n=laundryNorm(p);
+    if(n.loader==="top"){ const lid=P("Lid",.5,.1), drum=P("Drum",.5,.35), mot=P("Motor",.5,.9), pan=P("Control panel",.5,.04);
+      return {"Capacity":drum,"Spin speed":drum,"Programs":pan,"Loading":lid,"Steam":drum,"Inverter":mot,"Silent":mot,"Connected":pan,"AI":pan,"Auto-dose":lid,"Auto-weighing":drum,"Allergy care":drum,"Anti-stain":drum,"Quick wash":pan,"Half load":drum}; }
+    const drawer=P("Detergent drawer",.2,.07), pan=P("Control panel",.62,.07), drum=P("Drum",.52,.55), door=P("Door",.2,.55),
+          mot=P("Motor",.5,.92), side=P("Body","near",.5), base=P("Base unit",.5,.9);
+    return {"Capacity":drum,"Spin speed":drum,"Programs":pan,"Loading":door,"Depth":side,
+      "Auto-dose":drawer,"Heat pump":base,"Steam":drum,"Inverter":mot,"Allergy care":drum,"AI":pan,"Auto-weighing":drum,
+      "Add garment":door,"Anti-stain":drum,"Silent":mot,"Connected":pan,"Quick wash":pan,"Half load":drum};
+  }
+  if(dept==="dishwashing"){
+    const pan=P("Control panel",.5,.04), top=P("Upper basket",.5,.2), racks=P("Baskets",.5,.42), door=P("Door",.5,.55), base=P("Base",.5,.93), disp=P("Dispenser",.5,.5);
+    return {"Place settings":racks,"Noise":base,"Programs":pan,"Auto-dose":disp,"Auto-open drying":P("Door seal",.5,.07),"Zeolite drying":base,
+      "Third rack":top,"Inverter":base,"Steam":door,"Detergent detection":disp,"AquaStop":base,"Aqua Stop":base,"Aqua Sensor":base,"Connected":pan,"Half load":racks};
+  }
+  if(dept==="cooking"){
+    const n=cookingNorm(p);
+    if(n.type==="hob"){ const surf=P("Cooking zones",.5,.5);
+      return {"Zones":surf,"Hob":surf,"Width":P("Width","near",.5),"Induction":surf,"Flex zone":P("Flex zone",.28,.5),"Booster":P("Booster zone",.72,.35),"Hood-in-hob":P("Extractor",.5,.5),"Connected":P("Touch controls",.5,.88)}; }
+    if(n.type==="hood"){ const fil=P("Filters",.5,.85);
+      return {"Airflow":fil,"Width":P("Width","near",.85),"Booster":P("Controls",.5,.9),"Connected":P("Controls",.5,.9),"Silent":P("Motor",.5,.3)}; }
+    const cooker=n.type==="cooker", y0=cooker?.18:0;
+    const pan=P("Control panel",.5,cooker?.16:.07), cav=P("Oven cavity",.5,y0+(cooker?.45:.55)), door=P("Door",.5,cooker?.9:.85);
+    const m={"Capacity":cav,"Cleaning":cav,"Pyrolytic":cav,"Steam":cav,"Air fry":cav,"Hydrolytic":cav,"Catalytic":cav,"Food probe":P("Food probe",.62,cooker?.6:.6),
+      "Telescopic rails":P("Rails",.16,cooker?.62:.6),"Multi-level cooking":cav,"Soft close":door,"Connected":pan,"Energy class":null};
+    if(cooker){ const hob=P("Hob",.5,.04); Object.assign(m,{"Hob":hob,"Zones":hob,"Induction":hob,"Flex zone":hob,"Booster":hob,"Fuel":hob}); }
+    return m;
+  }
+  // cooling: where the freezer sits depends on the layout
+  const t=String(categorize(p)||"").toLowerCase();
+  let frz=.8, fr=.3, crisp=.6;
+  if(/top mount|δίπορτα/.test(t)){ frz=.13; fr=.5; crisp=.85; }
+  else if(/side|ντουλάπα|french|multi/.test(t)){ frz=.45; fr=.35; crisp=.82; }
+  else if(/freezer|καταψ/.test(t) && !/ψυγειοκαταψ/.test(t)){ frz=.45; fr=.45; crisp=.8; }
+  else if(/μονόπορτα|single|larder/.test(t)){ frz=.12; fr=.45; crisp=.85; }
+  const F=P("Freezer",.5,frz), R=P("Fridge",.5,fr), C=P("Crisper drawer",.5,crisp), comp=P("Compressor",.5,.98), disp=P("Display",.5,.06), dr=P("Door",.85,.4);
+  return {"Net capacity":R,"Height":P("Height",.5,0),"Width":P("Width","near",.5),"Noise":comp,"Cooling":F,"Colour":dr,
+    "Total No Frost":F,"No Frost":F,"Inverter":comp,"Multi airflow":P("Air vents",.5,Math.max(.06,fr-.12)),"Fresh zone":C,"Convertible":F,
+    "Water dispenser":P("Water dispenser",.28,.38),"Ice maker":F,"Quick freeze":F,"Quick cool":R,"AI":disp,"Connected":disp,"Antibacterial":R,"Anti-fingerprint":dr};
+}
+/* poster bubbles for one side: key specs first, then technologies only this side has */
+const VS_COL=["var(--cobalt)","var(--aqua)","#A78BFA","#F472B6","#FACC15"], VS_MAX=5;
+function vsWinners(kind, vals){
+  if(!kind) return new Set();
+  const sc=vals.map(v=>{ if(v==null) return null; if(kind==="energy"){ const r=vsEnergyRank(v); return r==null?null:-r; } const x=parseFloat(v); return isNaN(x)?null:(kind==="high"?x:-x); });
+  const ok=sc.filter(x=>x!=null); if(ok.length<2) return new Set();
+  const mx=Math.max(...ok); if(ok.every(x=>x===mx)) return new Set();
+  return new Set(sc.map((x,i)=>x===mx?i:-1).filter(i=>i>=0));
+}
+const vsFmt=(r,v)=>v==null?"–":r.kind==="energy"?"Class "+v:v+r.unit;
+/* one side of the 2-model poster: the same key parameters as the other side, in the same order,
+   then the capabilities only this model has */
+function vsPosterItems(p, i, rows, techs){
+  let map={}; try{ map=vsPartMap(p,deptOf(p))||{}; }catch(_){}
+  const specs=rows.slice(0,4).map(r=>({k:r.k, v:vsFmt(r,r.vals[i]), win:r.win.has(i), part:map[r.k]||null}));
+  const other=techs[1-i]||[];
+  const tl=t=>t==="Connected"?"Connected · "+(connectedVia(p)||"app"):t;
+  const extras=techs[i].filter(t=>!TECH_MINOR.has(t)&&!other.includes(t)).slice(0,3)
+    .map(t=>({k:map[t]?map[t].name:"Extra", v:tl(t), win:true, part:map[t]||null}))
+    .sort((x,y)=>(x.part?x.part.y:.5)-(y.part?y.part.y:.5));
+  return {specs, extras};
+}
+/* the appliance's outline inside its photo (white background trimmed), cached per photo */
+const _vsBox=new Map();
+function vsMeasure(src){
+  if(_vsBox.has(src)) return _vsBox.get(src);
+  const pr=new Promise(res=>{ const im=new Image(); im.crossOrigin="anonymous"; im.referrerPolicy="no-referrer";
+    im.onload=()=>{ try{ const W=120, H=Math.max(1,Math.round(W*im.naturalHeight/im.naturalWidth)), c=document.createElement("canvas"); c.width=W; c.height=H;
+        const g=c.getContext("2d",{willReadFrequently:true}); g.drawImage(im,0,0,W,H); const d=g.getImageData(0,0,W,H).data;
+        let l=W,t=H,r=-1,b=-1; for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=(y*W+x)*4; if(d[i+3]>20 && (d[i]<232||d[i+1]<232||d[i+2]<232)){ if(x<l)l=x; if(x>r)r=x; if(y<t)t=y; if(y>b)b=y; } }
+        res(r>l&&b>t?{l:l/W,t:t/H,r:(r+1)/W,b:(b+1)/H}:null); }catch(_){ res(null); } };
+    im.onerror=()=>res(null); im.src=src; });
+  _vsBox.set(src,pr); return pr;
+}
+function vsPhoto(p){
+  let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const imgs=[p,...sib].map(f.image).filter(Boolean);
+  /* prefer a photo whose pixels the page may read (Plaisio, Public), so the arrows can find the exact parts */
+  return imgs.find(u=>/res\.plaisio\.gr|external\.webstorage\.gr/.test(u))||imgs[0]||null;
+}
+function vsHead(p, dept){
+  return `<div class="vp-brand">${esc(ladBrand(p))}${isMyBrand(p)?'<span class="mine">YOURS</span>':""}</div>
+    <div class="vp-model">${esc(extractModel(f.name(p)).code||modelTitle(f.name(p),40))}</div>
+    <div class="vp-type">${esc(ladTypeLabel(dept==="cooling"?categorize(p):f.category(p)))}</div>`;
+}
+function vsPriceBlock(price, others, offers){
+  const low=Math.min(...Object.values(offers).concat([price])), cheapest=Math.min(...others);
+  const tag=others.length===1 ? (price<others[0]?`<span class="gap">${vsEur(others[0]-price)} cheaper</span>`:"")
+    : (price<=cheapest?`<span class="gap">Cheapest</span>`:`<span class="more">+${vsEur(price-Math.min(cheapest,price))}</span>`);
+  return `<div class="vp-price"><span class="big">${vsEur(price)}</span>${tag}
+    <div class="shops">${vsShops.filter(s=>offers[s]!=null).map(s=>`<span class="${offers[s]===low?"low":""}">${esc(SITE_LABEL[s])} ${vsEur(offers[s])}</span>`).join("")}</div></div>`;
+}
+function vsPosterSide(p, side, price, other, it, offers, dept){
+  const img=vsPhoto(p), bub=(x,i)=>`<div class="vp-bub${x.win?" win":""}" style="animation-delay:${.08*i+.1}s"${x.part?` data-px="${x.part.x}" data-py="${x.part.y}"`:""}><div class="k">${esc(x.k)}</div><div class="v">${esc(String(x.v))}${x.win?'<span class="star">★</span>':""}</div></div>`;
+  const n=it.specs.length+Math.max(1,it.extras.length);
+  return `<div class="vp-side ${side}">
+    <div class="vp-head">${vsHead(p,dept)}</div>
+    <div class="vp-stage" style="--sh:${Math.max(440,n*66+70)}px">
+      <svg class="vp-lines" aria-hidden="true"></svg>
+      <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div><span class="glare"></span></div>
+      <div class="vp-bubs">${it.specs.map(bub).join("")}
+        <div class="vp-div">Extra capabilities</div>
+        ${it.extras.length?it.extras.map((x,i)=>bub(x,i+it.specs.length)).join(""):`<div class="vp-none">Nothing the other model lacks</div>`}</div>
+    </div>
+    ${vsPriceBlock(price,[other],offers)}
+  </div>`;
+}
+/* 3-5 models: a column each, floating photo with glowing pins on the parts */
+function vsLineupCol(p, i, price, all, offers, dept, rows, techs){
+  const img=vsPhoto(p); let map={}; try{ map=vsPartMap(p,dept)||{}; }catch(_){}
+  const pins=techs[i].filter(t=>!TECH_MINOR.has(t)&&map[t]).slice(0,6)
+    .map(t=>`<span class="vl-pin" data-tech="${esc(t)}" data-px="${map[t].x}" data-py="${map[t].y}" title="${esc(t)} · ${esc(map[t].name)}"></span>`).join("");
+  return `<div class="vl-col" style="--c:${VS_COL[i]}">
+    <button class="vl-x" data-vs-del="${i}" title="Remove from comparison" aria-label="Remove">×</button>
+    <div class="vp-head">${vsHead(p,dept)}</div>
+    <div class="vp-stage vl-stage"><div class="vp-plate vl-photo" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}<div class="vl-pins">${pins}</div></div><span class="glare"></span></div></div>
+    ${vsPriceBlock(price, all.filter((_,j)=>j!==i), offers)}
+    <div class="vl-chips">${rows.slice(0,3).map(r=>`<span class="${r.win.has(i)?"win":""}">${esc(vsFmt(r,r.vals[i]))}</span>`).join("")}</div>
+  </div>`;
+}
+async function vsPlacePins(host){
+  host.querySelectorAll(".vl-photo").forEach(async ph=>{
+    const img=ph.querySelector("img"), pins=[...ph.querySelectorAll(".vl-pin")]; if(!img||!pins.length) return;
+    if(!img.complete||!img.naturalWidth){ img.addEventListener("load",()=>vsPlacePins(host),{once:true}); return; }
+    const box=(await vsMeasure(img.src))||{l:.1,t:.04,r:.9,b:.96}, used={};
+    const x0=img.offsetLeft, y0=img.offsetTop, w=img.offsetWidth, h=img.offsetHeight;
+    pins.forEach(pn=>{ const px=pn.dataset.px==="near"?.98:+pn.dataset.px;
+      let x=x0+(box.l+px*(box.r-box.l))*w, y=y0+(box.t+(+pn.dataset.py)*(box.b-box.t))*h;
+      const k=Math.round(x/10)+":"+Math.round(y/10), j=used[k]=(used[k]||0)+1;
+      if(j>1){ const ang=(j%2?1:-1)*Math.ceil((j-1)/2)*0.9-Math.PI/2; x+=Math.cos(ang)*15; y+=Math.sin(ang)*15; }
+      pn.style.left=x+"px"; pn.style.top=y+"px"; pn.classList.add("on"); });
+  });
+}
+/* arrows from each bubble to the photo, measured after layout */
+function vsDrawLines(host){
+  host.querySelectorAll(".vp-side").forEach(async sd=>{
+    const st=sd.querySelector(".vp-stage"), svg=st.querySelector(".vp-lines"), plate=st.querySelector(".vp-plate"), img=plate.querySelector("img"), flt=plate.querySelector(".flt");
+    if(getComputedStyle(svg).display==="none"){ sd._vsGeo=null; return; }
+    let box=img&&img.src? await vsMeasure(img.src) : null;
+    if(!box) box={l:.1,t:.04,r:.9,b:.96};
+    const S=st.getBoundingClientRect(), P=plate.getBoundingClientRect(), a=sd.classList.contains("a");
+    const fy=flt?new DOMMatrixReadOnly(getComputedStyle(flt).transform).m42:0;   // measure the photo at rest
+    let I=img&&img.naturalWidth?img.getBoundingClientRect():null;
+    if(I) I={left:I.left,top:I.top-fy,width:I.width,height:I.height};
+    const prod=I?{x:I.left+box.l*I.width,y:I.top+box.t*I.height,w:(box.r-box.l)*I.width,h:(box.b-box.t)*I.height}:null;
+    const col=a?"var(--cobalt)":"var(--aqua)", bubs=[...st.querySelectorAll(".vp-bub")], n=bubs.length, used={}, geo=[];
+    svg.setAttribute("viewBox",`0 0 ${S.width} ${S.height}`);
+    svg.innerHTML=bubs.map((b,i)=>{ const B=b.getBoundingClientRect(), win=b.classList.contains("win");
+      const x1=(a?B.right:B.left)-S.left, y1=B.top+B.height/2-S.top;
+      let x2,y2;
+      if(prod && b.dataset.px!=null){
+        const px=b.dataset.px==="near"?(a?.02:.98):+b.dataset.px;
+        x2=prod.x+px*prod.w-S.left; y2=prod.y+(+b.dataset.py)*prod.h-S.top;
+        const k=Math.round(x2/10)+":"+Math.round(y2/10), j=used[k]=(used[k]||0)+1;   // several arrows on one part: a small ring of dots
+        if(j>1){ const ang=(a?Math.PI:0)+(j%2?1:-1)*Math.ceil((j-1)/2)*0.9; x2+=Math.cos(ang)*16; y2+=Math.sin(ang)*16; }
+      } else if(prod){ // not a physical part (energy class, programs…): touch the nearest edge, level with the bubble
+        x2=(a?prod.x+4:prod.x+prod.w-4)-S.left; y2=Math.min(Math.max(y1,prod.y-S.top+12),prod.y+prod.h-S.top-12);
+      } else { x2=(a?P.left+P.width*.16:P.right-P.width*.16)-S.left; y2=P.top-S.top+P.height*(n<2?.5:.16+.68*i/(n-1)); }
+      const mx=(x1+x2)/2, len=Math.hypot(x2-x1,y2-y1)*1.25+20;
+      geo.push({x1,y1,x2,y2,mx});
+      const c=win?col:"var(--ink-faint)";
+      return `<path data-i="${i}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:.55}"/>
+        <circle data-i="${i}" cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}" stroke="#fff" stroke-width="${win?1.5:1}"/>${win?`<circle data-i="${i}" class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
+    sd._vsGeo={flt, items:geo.map((g,i)=>({...g, path:svg.querySelector(`path[data-i="${i}"]`), dots:[...svg.querySelectorAll(`circle[data-i="${i}"]`)]}))};
+    vsAnimLines();
+  });
+}
+/* the photos float; move the arrow tips with them so every dot stays on its part */
+let _vsRaf=0;
+function vsAnimLines(){
+  if(_vsRaf) return;
+  const tick=()=>{
+    const pg=document.getElementById("page-vs"), host=document.getElementById("vsHost");
+    if(!pg||!pg.classList.contains("visible")||!host){ _vsRaf=0; return; }
+    host.querySelectorAll(".vp-side").forEach(sd=>{ const g=sd._vsGeo; if(!g||!g.flt) return;
+      const dy=new DOMMatrixReadOnly(getComputedStyle(g.flt).transform).m42;
+      if(g.last===dy) return; g.last=dy;
+      g.items.forEach(it=>{ const y2=it.y2+dy; if(it.path) it.path.setAttribute("d",`M${it.x1},${it.y1} C${it.mx},${it.y1} ${it.mx},${y2} ${it.x2},${y2}`); it.dots.forEach(c=>c.setAttribute("cy",y2)); }); });
+    _vsRaf=requestAnimationFrame(tick);
+  };
+  _vsRaf=requestAnimationFrame(tick);
+}
+window.addEventListener("resize",()=>{ const h=document.getElementById("vsHost"); if(h&&h.querySelector(".vp")) vsDrawLines(h); });
+
+/* tilt the photo toward the pointer, with a moving glare */
+document.addEventListener("pointermove",e=>{
+  const st=e.target.closest&&e.target.closest(".vp-stage"); if(!st||matchMedia("(max-width:860px)").matches) return;
+  const pl=st.querySelector(".vp-plate"), r=pl.getBoundingClientRect();
+  const x=(e.clientX-r.left)/r.width-.5, y=(e.clientY-r.top)/r.height-.5;
+  if(Math.abs(x)>1.2||Math.abs(y)>1.2) return;
+  pl.style.transform=`rotateY(${(x*10).toFixed(2)}deg) rotateX(${(-y*8).toFixed(2)}deg)`;
+  pl.style.setProperty("--gx",((x+.5)*100).toFixed(0)+"%"); pl.style.setProperty("--gy",((y+.5)*100).toFixed(0)+"%");
+},{passive:true});
+document.addEventListener("pointerout",e=>{ const st=e.target.closest&&e.target.closest(".vp-stage"); if(st&&!st.contains(e.relatedTarget)){ const pl=st.querySelector(".vp-plate"); if(pl) pl.style.transform=""; } });
+function renderVs(){
+  const host=document.getElementById("vsHost"); if(!host) return;
+  _vsBestC=new Map();
+  const L=deptList().filter(p=>f.price(p)!=null);
+  if(!VS.ids) VS.ids=[VS.a,VS.b].filter(x=>x!=null).map(String);
+  let ids=VS.ids.filter(id=>{ const p=vsFind(id); return p && deptOf(p)===state.dept; });
+  VS.dept=state.dept;
+  if(!ids.length){ const mine=L.filter(isMyBrand).sort((x,y)=>vsBest(x)-vsBest(y)); const A=mine[Math.floor(mine.length/2)]||L[0]; if(A) ids=[String(f.id(A))]; }
+  if(ids.length===1){ const r=vsSuggestRival(vsFind(ids[0]), ids); if(r) ids.push(String(f.id(r))); }
+  VS.ids=ids=[...new Set(ids)].slice(0,VS_MAX);
+  const Ps=ids.map(vsFind), N=Ps.length;
+  if(N<2){ host.innerHTML='<div class="vs-empty">Not enough products in this department to compare.</div>'; return; }
+  const dept=deptOf(Ps[0]), best=Ps.map(vsBest), offers=Ps.map(vsOffers);
+  const rows=vsRows(dept).map(([k,fn,kind,unit])=>{ const vals=Ps.map(p=>{ try{ return fn(p); }catch(_){ return null; } });
+    return {k,kind,unit,vals,win:vsWinners(kind,vals)}; }).filter(r=>r.vals.some(v=>v!=null));
+  const techs=Ps.map(p=>deriveTech(p,dept)), order=TECH_RANK[dept]||[], rank=t=>TECH_MINOR.has(t)?200:(order.indexOf(t)+1||100);
+  const allT=[...new Set(techs.flat())].sort((x,y)=>rank(x)-rank(y));
+  const cheapest=vsWinners("low",best);
+
+  // pickers: chips for the models on the page, a search to add more
+  const chips=Ps.map((p,i)=>`<span class="vs-chip" style="--c:${VS_COL[i]}"><i></i>${esc(ladBrand(p))} ${esc(extractModel(f.name(p)).code||"")}<button data-vs-del="${i}" title="Remove" aria-label="Remove">×</button></span>`).join("");
+  const ph={cooling:"fridge",laundry:"washer",cooking:"oven, hob, hood…",dishwashing:"dishwasher"}[dept]||"model";
+  const pick=`<div class="vs-pick2">${chips}
+    ${N<VS_MAX?`<div class="vs-search"><input id="vs-add" type="search" autocomplete="off" placeholder="+ Add a ${ph} (up to ${VS_MAX})" aria-label="Add a model"><div class="vs-res" id="vs-res-add" hidden></div></div><button class="vs-btn" id="vsRival">+ Closest rival</button>`:""}
+    ${N===2?`<button class="vs-btn" id="vsSwap">⇄ Swap</button>`:""}</div>`;
+
+  // hero: poster for two, line-up for three to five
+  let hero;
+  if(N===2){
+    hero=`<div class="vp">${vsPosterSide(Ps[0],"a",best[0],best[1],vsPosterItems(Ps[0],0,rows,techs),offers[0],dept)}<div class="vp-vs"><b>VS</b></div>${vsPosterSide(Ps[1],"b",best[1],best[0],vsPosterItems(Ps[1],1,rows,techs),offers[1],dept)}</div>`;
+  } else {
+    hero=`<div class="vl" style="--n:${N}">${Ps.map((p,i)=>vsLineupCol(p,i,best[i],best,offers[i],dept,rows,techs)).join("")}</div>`;
+  }
+
+  // the table: one column per model, same parameters first, then the extras
+  const cols=`style="--cols:${N}"`;
+  const cell=(v,win,i)=>`<div class="c${win?" win":""}" style="--c:${VS_COL[i]}"><span>${v==null||v==="–"?'<em class="no">–</em>':esc(String(v))}</span></div>`;
+  const head=`<div class="vt-row vt-head" ${cols}><div class="k"></div>${Ps.map((p,i)=>`<div class="c" style="--c:${VS_COL[i]}"><span class="vt-who"><i></i>${esc(ladBrand(p))}<small>${esc(extractModel(f.name(p)).code||"")}</small></span></div>`).join("")}</div>`;
+  const shopRows=vsShops.filter(s=>offers.some(o=>o[s]!=null)).map(s=>{ const v=offers.map(o=>o[s]??null), w=vsWinners("low",v);
+    return `<div class="vt-row" ${cols}><div class="k">${esc(SITE_LABEL[s])}</div>${v.map((x,i)=>cell(x==null?null:vsEur(x),w.has(i),i)).join("")}</div>`; }).join("");
+  const specRows=rows.map(r=>{ const diff=r.win.size||new Set(r.vals.map(String)).size>1;
+    return `<div class="vt-row${diff?" diff":""}" ${cols}><div class="k">${esc(r.k)}</div>${r.vals.map((v,i)=>cell(v==null?null:vsFmt(r,v),r.win.has(i),i)).join("")}</div>`; }).join("");
+  const techRows=allT.map(t=>{ const has=techs.map(x=>x.includes(t)), diff=has.some(Boolean)&&!has.every(Boolean);
+    return `<div class="vt-row${diff?" diff":""}" ${cols} data-tech="${esc(t)}"><div class="k">${esc(t)}</div>${has.map((h,i)=>`<div class="c${diff&&h?" win":""}" style="--c:${VS_COL[i]}"><span>${h?`<b class="yes">✓</b>${t==="Connected"&&connectedVia(Ps[i])?" "+esc(connectedVia(Ps[i])):""}`:'<em class="no">–</em>'}</span></div>`).join("")}</div>`; }).join("");
+  const table=`<div class="vs-sec2">Full comparison</div><div class="vt"><div class="vt-in" ${cols}>${head}
+    <div class="vt-sec">Price</div><div class="vt-row diff" ${cols}><div class="k">Best price</div>${best.map((b,i)=>cell(vsEur(b),cheapest.has(i),i)).join("")}</div>${shopRows}
+    <div class="vt-sec">Same parameters</div>${specRows}
+    ${techRows?`<div class="vt-sec">Extra capabilities</div>${techRows}`:""}</div></div>`;
+
+  host.innerHTML=pick+hero+table;
+  vsBind(host, L);
+  requestAnimationFrame(()=>{ vsDrawLines(host); vsPlacePins(host); });
+  host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>{ vsDrawLines(host); vsPlacePins(host); },{once:true}));
+}
+function vsBind(host, L){
+  host.querySelectorAll("[data-vs-del]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); VS.ids.splice(+b.dataset.vsDel,1); renderVs(); }));
+  host.querySelector("#vsSwap")?.addEventListener("click",()=>{ VS.ids.reverse(); renderVs(); });
+  host.querySelector("#vsRival")?.addEventListener("click",()=>{ const r=vsSuggestRival(vsFind(VS.ids[0]), VS.ids); if(r){ VS.ids.push(String(f.id(r))); renderVs(); } });
+  // hovering a technology row lights its pin on every photo
+  host.querySelectorAll(".vt-row[data-tech]").forEach(r=>{
+    r.addEventListener("mouseenter",()=>host.querySelectorAll(".vl-pin").forEach(p=>p.classList.toggle("hot",p.dataset.tech===r.dataset.tech)));
+    r.addEventListener("mouseleave",()=>host.querySelectorAll(".vl-pin.hot").forEach(p=>p.classList.remove("hot")));
+  });
+  const inp=host.querySelector("#vs-add"), box=host.querySelector("#vs-res-add"); if(!inp) return;
+  let t=null;
+  inp.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(()=>{
+    const raw=inp.value.trim().toUpperCase(), q=raw.replace(/\s+/g,""); if(q.length<2){ box.hidden=true; return; }
+    const hits=[], seen=new Set(VS.ids.map(id=>extractModel(f.name(vsFind(id))).code));
+    for(const p of L){ const nm=f.name(p).toUpperCase(); if(!nm.replace(/\s+/g,"").includes(q) && !nm.includes(raw)) continue;
+      const key=extractModel(f.name(p)).code||f.id(p); if(seen.has(key)) continue; seen.add(key); hits.push(p); if(hits.length>=8) break; }
+    box.innerHTML=hits.length? hits.map(p=>{ const img=f.image(p); return `<button data-id="${esc(String(f.id(p)))}">${img?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="ph"></span>'}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(modelTitle(f.name(p),44))}</span><b>${vsEur(vsBest(p))}</b></button>`; }).join("") : '<div style="padding:10px;color:var(--ink-soft);font-size:13px">No model matches.</div>';
+    box.hidden=false;
+    box.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ VS.ids.push(b.dataset.id); box.hidden=true; renderVs(); }));
+  },150); });
+  inp.addEventListener("keydown",e=>{ if(e.key==="Escape") box.hidden=true; });
+  document.addEventListener("click",e=>{ if(!box.parentNode.contains(e.target)) box.hidden=true; },{once:true});
+}
+/* "Compare 1 vs 1" from any model's details */
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-vs-open]"); if(!b) return;
+  const p=vsFind(b.dataset.vsOpen); if(!p) return; VS.ids=[String(f.id(p))]; VS.dept=deptOf(p);
+  document.getElementById("mpClose")?.click(); location.hash="#"+deptOf(p)+"/vs"; });
+</script>
+
 </body>
 </html>
