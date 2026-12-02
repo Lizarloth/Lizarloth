@@ -763,7 +763,12 @@ _CAPTURE_LABELS = {
     "Χωρητικότητα πλύσης kg": "Χωρητικότητα Πλύσης (kg)",
     "Χωρητικότητα στεγνώματος kg": "Χωρητικότητα Στεγνώματος (kg)",
     "Στροφές": "Στροφές (rpm)",
+    "Αριθμός προγραμμάτων": "Προγράμματα",
+    "Προγράμματα": "Λίστα προγραμμάτων",
+    "Επίπεδα θορύβου": "Θόρυβος (dB)",
 }
+# a product-page row that says the feature is absent must not count as present
+_CAPTURE_NEG = re.compile(r"^(δε|δεν|μη)\s+διαθ|^(όχι|οχι|no|none|-|–)$", re.I)
 
 
 def _capture_stock(text: str) -> str:
@@ -824,6 +829,30 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
             prod.retailer_sku = sku
         if it.get("ean") and not prod.ean:
             prod.ean = re.sub(r"\D", "", str(it["ean"]))[:20] or None
+        pdp = it.get("pdp") or {}
+        if isinstance(pdp, dict) and pdp:
+            # a product page the owner opened: its full spec table and feature text are
+            # kept as the product's page specs, so later price-only captures don't lose them
+            clean = {}
+            for k, v in list(pdp.items())[:120]:
+                k, v = str(k).strip().rstrip(":")[:80], str(v).strip()[:300]
+                if k and v and not _CAPTURE_NEG.search(v):
+                    clean[_CAPTURE_LABELS.get(k, k)] = v
+            extra = clean.get("Ειδικά χαρακτηριστικά", "")
+            if extra:
+                clean["__features"] = "|".join(x.strip() for x in re.split(r"[,;]", extra) if x.strip())[:3000]
+            desc = re.sub(r"\s+", " ", str(it.get("desc") or "")).strip()[:1200]
+            if desc:
+                clean["__desc"] = desc
+            clean["__pv"] = "2"
+            try:
+                old = json.loads(prod.pdp_specs) if prod.pdp_specs else {}
+            except Exception:
+                old = {}
+            # drop rows the page now says are absent (they were dropped from clean)
+            old = {k: v for k, v in old.items() if k.startswith("__") or k in clean or k not in pdp}
+            prod.pdp_specs = json.dumps({**old, **clean}, ensure_ascii=False)
+            prod.pdp_specs_at = datetime.utcnow()
         db.commit()
         by_url[url] = prod
         try:
