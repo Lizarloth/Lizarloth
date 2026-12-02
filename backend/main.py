@@ -382,11 +382,15 @@ def list_products(db: Session = Depends(get_db)):
     # A BestPrice-filled reading (Public while it's blocked) carries a price but
     # no specs/image: take those from the product's last own scrape instead.
     spec_row = {}
-    bp_pids = [pid for pid, h in latest_by_pid.items() if h.raw_data and BESTPRICE_TAG in h.raw_data]
+    # A browser capture ("Send to Pricedge") carries price, stock and the tile's
+    # few key specs: the full specs and photo also come from the last own scrape.
+    bp_pids = [pid for pid, h in latest_by_pid.items() if h.raw_data
+               and (BESTPRICE_TAG in h.raw_data or CAPTURE_TAG in h.raw_data)]
     if bp_pids:
         own = (db.query(PriceHistory.product_id, func.max(PriceHistory.id).label("mid"))
                .filter(PriceHistory.product_id.in_(bp_pids), PriceHistory.raw_data != None,
-                       ~PriceHistory.raw_data.like(f"%{BESTPRICE_TAG}%"))
+                       ~PriceHistory.raw_data.like(f"%{BESTPRICE_TAG}%"),
+                       ~PriceHistory.raw_data.like(f"%{CAPTURE_TAG}%"))
                .group_by(PriceHistory.product_id).subquery())
         for pid, raw in (db.query(PriceHistory.product_id, PriceHistory.raw_data)
                          .join(own, PriceHistory.id == own.c.mid).all()):
@@ -417,6 +421,13 @@ def list_products(db: Session = Depends(get_db)):
                 image = raw.get("image") or None   # scraped but previously never served
             except Exception:
                 specs = {}
+        if latest and latest.raw_data and CAPTURE_TAG in latest.raw_data:
+            try:    # a capture's tile specs and photo only fill what the full scrape lacks
+                cap = json.loads(latest.raw_data)
+                specs = {**(cap.get("specs") or {}), **specs}
+                image = image or cap.get("image") or None
+            except Exception:
+                pass
         if p.pdp_specs:                       # product-page specs fill what the listing lacks
             try:
                 pdp = json.loads(p.pdp_specs) or {}
@@ -747,6 +758,14 @@ _CAPTURE_STOCK = [
 ]
 
 
+# Public tile labels -> the spec names the dashboard reads
+_CAPTURE_LABELS = {
+    "Χωρητικότητα πλύσης kg": "Χωρητικότητα Πλύσης (kg)",
+    "Χωρητικότητα στεγνώματος kg": "Χωρητικότητα Στεγνώματος (kg)",
+    "Στροφές": "Στροφές (rpm)",
+}
+
+
 def _capture_stock(text: str) -> str:
     import unicodedata
     t = "".join(c for c in unicodedata.normalize("NFD", str(text or "").upper())
@@ -811,9 +830,20 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
             rrp = float(it.get("rrp")) if it.get("rrp") else None
         except (TypeError, ValueError):
             rrp = None
+        try:
+            was = float(it.get("was")) if it.get("was") else None
+        except (TypeError, ValueError):
+            was = None
+        tile = {}
+        for k, v in (it.get("specs") or {}).items():
+            k, v = str(k).strip().rstrip(":")[:60], str(v).strip()[:120]
+            if k and v:
+                tile[_CAPTURE_LABELS.get(k, k)] = v
+        img = str(it.get("image") or "")
         save_scrape_result({
             "url": url, "name": name or prod.name, "price": price,
-            "old_price": rrp if (rrp and rrp > price) else None,
+            "old_price": was if (was and was > price) else None,
+            "specs": tile, "image": img if img.startswith("https://") else None,
             "availability": _capture_stock(it.get("avail")), "site": "public",
             "source": "browser-capture", "sku": sku, "rrp": rrp,
             "avail_text": str(it.get("avail") or "")[:80],
@@ -906,6 +936,7 @@ def ingest_stock(payload: RepricePayload, request: Request, db: Session = Depend
 
 # ── BestPrice market readings ───────────────────────────────────────────
 BESTPRICE_TAG = '"source": "bestprice"'
+CAPTURE_TAG = '"source": "browser-capture"'   # Public prices read from the owner's own browser'
 _BP_AVAIL = {"in_stock": "InStock", "out_of_stock": "OutOfStock", "preorder": "OnOrder",
              "backorder": "OnOrder", "on_order": "OnOrder", "limited": "LastPieces"}
 
