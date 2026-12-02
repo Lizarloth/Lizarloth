@@ -46,8 +46,16 @@ reduced-motion.
   271 borrowed; Kotsovolos 91; Public 18. The daily run reads up to 150 pages a
   day, so it should clear in about three days. Check `daily.log` for
   `Spec pass DONE: N pages with a spec table, M with an energy class`.
-- Public is paused until 1 Dec 2026 (Akamai bot block since 13 Nov;
-  `PUBLIC_PAUSED_UNTIL` in `local_runner.py`). BestPrice covers ~60 Public models a day.
+- Public blocks the scraper (Akamai, since 13 Nov; still 403 on 2 Dec) but not the
+  owner's own browser. Public prices now come from the "Send to Pricedge" bookmark
+  (`frontend/capture.html` -> `POST /api/capture/public`): the owner opens Public
+  categories, scrolls to the bottom and clicks it; it reads only the tiles already on
+  screen. Plan: all categories on the 1st of each month plus a mid-month pass. First run
+  2 Dec 2026: 2,550 of 3,052 Public listings captured, 327 new; the other ~500 were last
+  seen 10-11 Nov and are probably no longer sold at Public. The daily run still sends
+  one request to Public per run and stops on 403, so it resumes by itself if the block lifts.
+- BestPrice: its MCP terms forbid automated price monitoring without written
+  permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance
   columns already in the Daily brief.
 - Cloud sessions cannot reach this PC's folders (Remote Control on this Windows
