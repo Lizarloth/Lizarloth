@@ -727,6 +727,108 @@ def ingest_results(payload: IngestPayload, request: Request, db: Session = Depen
     return {"saved": saved, "new_products": created, "moved": moved, "skipped": skipped}
 
 
+import re  # used by the capture endpoint below
+
+
+class CapturePayload(BaseModel):
+    page: str = ""
+    items: list[dict]
+
+
+# Public's stock wording -> the same statuses scraper/stock.py uses
+_CAPTURE_STOCK = [
+    ("Display",    r"ΕΚΘΕΣΙΑΚ"),
+    ("LastPieces", r"ΤΕΛΕΥΤΑΙΑ ΤΕΜΑΧ"),
+    ("StoreOnly",  r"ΜΟΝΟ ΑΠΟ ΚΑΤΑΣΤΗΜΑ|INSTOREONLY"),
+    ("Partner",    r"PUBLIC PARTNER"),
+    ("OnOrder",    r"ΠΑΡΑΓΓΕΛΙ|PREORDER|BACKORDER"),
+    ("OutOfStock", r"ΕΞΑΝΤΛΗΘ|ΜΗ ΔΙΑΘΕΣΙΜ|OUTOFSTOCK|SOLDOUT"),
+    ("InStock",    r"ΑΜΕΣΑ ΔΙΑΘΕΣΙΜ|ΔΙΑΘΕΣΙΜΟ ΓΙΑ ΑΠΟΣΤΟΛΗ|^ΔΙΑΘΕΣΙΜΟ$|INSTOCK"),
+]
+
+
+def _capture_stock(text: str) -> str:
+    import unicodedata
+    t = "".join(c for c in unicodedata.normalize("NFD", str(text or "").upper())
+                if unicodedata.category(c) != "Mn").strip()
+    for key, rx in _CAPTURE_STOCK:
+        if re.search(rx, t):
+            return key
+    return ""
+
+
+@app.post("/api/capture/public")
+def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
+    """Prices the owner captured from Public pages already open in their own
+    browser (the "Send to Pricedge" bookmark on pricedge.com/capture.html).
+    No request is made to Public from here. Behind X-API-Key like every /api/
+    route. Known products get a price reading; a new product is added only when
+    another Public product under the same category path tells us its category."""
+    items = payload.items[:600]
+    pub = db.query(Product).filter(Product.site == "public").all()
+    by_url = {p.url: p for p in pub}
+    by_sku = {}
+    for p in sorted(pub, key=lambda x: (x.active or False, x.id)):
+        if p.retailer_sku:
+            by_sku[str(p.retailer_sku)] = p
+    cat_of_path = {}
+    for p in pub:
+        if p.url and p.category:
+            cat_of_path.setdefault(p.url.rsplit("/", 2)[0], p.category)
+    saved = created = moved = unknown = skipped = 0
+    for it in items:
+        url = str(it.get("url") or "").split("?")[0].split("#")[0]
+        try:
+            price = float(it.get("price"))
+        except (TypeError, ValueError):
+            price = 0
+        if not url.startswith("https://www.public.gr/product/") or not (0 < price < 100000):
+            skipped += 1
+            continue
+        sku = re.sub(r"\D", "", str(it.get("sku") or "")) or url.rstrip("/").rsplit("/", 1)[-1]
+        name = str(it.get("name") or "")[:300]
+        prod = by_url.get(url) or by_sku.get(sku)
+        if prod and prod.url != url:
+            prod.url = url
+            moved += 1
+        if not prod:
+            cat = cat_of_path.get(url.rsplit("/", 2)[0])
+            if not cat:
+                unknown += 1
+                continue
+            prod = Product(url=url, name=name or url, site="public", category=cat,
+                           retailer_sku=sku or None, is_new=True, first_seen=datetime.utcnow())
+            db.add(prod)
+            created += 1
+        prod.active = True
+        if sku and not prod.retailer_sku:
+            prod.retailer_sku = sku
+        if it.get("ean") and not prod.ean:
+            prod.ean = re.sub(r"\D", "", str(it["ean"]))[:20] or None
+        db.commit()
+        by_url[url] = prod
+        try:
+            rrp = float(it.get("rrp")) if it.get("rrp") else None
+        except (TypeError, ValueError):
+            rrp = None
+        save_scrape_result({
+            "url": url, "name": name or prod.name, "price": price,
+            "old_price": rrp if (rrp and rrp > price) else None,
+            "availability": _capture_stock(it.get("avail")), "site": "public",
+            "source": "browser-capture", "sku": sku, "rrp": rrp,
+            "avail_text": str(it.get("avail") or "")[:80],
+            "ribbons": [str(r)[:80] for r in (it.get("ribbons") or [])][:6],
+            "page": payload.page[:300], "success": True,
+        }, db)
+        saved += 1
+    global _MATCHES_DIRTY
+    _MATCHES_DIRTY = True
+    print(f"📥 Capture (Public, browser): {saved} saved, {created} new, {moved} moved, "
+          f"{unknown} unknown category, {skipped} skipped")
+    return {"saved": saved, "new_products": created, "moved": moved,
+            "unknown_category": unknown, "skipped": skipped}
+
+
 class RepricePayload(BaseModel):
     items: list[dict]       # [{id | url, price, old_price?}]
 

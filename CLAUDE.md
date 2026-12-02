@@ -76,3 +76,11 @@ reduced-motion.
   pull request also builds a Netlify preview, so hold PRs until credits allow. `netlify.toml`
   makes Netlify skip builds when `frontend/` didn't change.
 - Never commit tokens or keys.
+- Retailers and data sources: never add a new kind of request (a new endpoint or API,
+  or more pages per run) without the owner's OK. Derive new information from pages
+  and data already fetched. Never call an address a site's robots.txt disallows
+  (Public: `Disallow: /public/v2`). Read a source's terms before automating it
+  (BestPrice's MCP terms forbid automated price monitoring without written permission).
+  Background: on 10 Nov 2026 a stock check added ~740 calls/run to Public's
+  /public/v2/sku instead of reading the product pages already fetched; Public's bot
+  block followed on 13 Nov.

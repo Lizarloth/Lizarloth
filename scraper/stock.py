@@ -33,7 +33,7 @@ _RULES = [  # order matters: most specific first
     ("Partner",    r"PUBLIC PARTNER|ΣΥΝΕΡΓΑΤ"),
     ("OnOrder",    r"ΠΑΡΑΓΓΕΛΙ|PREORDER|PRE-ORDER|BACKORDER|ONORDER"),
     ("OutOfStock", r"ΕΞΑΝΤΛΗΘ|ΜΗ ΔΙΑΘΕΣΙΜ|OUTOFSTOCK|SOLDOUT|DISCONTINUED"),
-    ("InStock",    r"ΑΜΕΣΑ ΔΙΑΘΕΣΙΜ|^ΔΙΑΘΕΣΙΜΟ$|INSTOCK|IN STOCK|LIMITEDAVAILABILITY"),
+    ("InStock",    r"ΑΜΕΣΑ ΔΙΑΘΕΣΙΜ|ΔΙΑΘΕΣΙΜΟ ΓΙΑ ΑΠΟΣΤΟΛΗ|^ΔΙΑΘΕΣΙΜΟ$|INSTOCK|IN STOCK|LIMITEDAVAILABILITY"),
 ]
 _COMPILED = [(k, re.compile(rx)) for k, rx in _RULES]
 
