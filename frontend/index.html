@@ -9494,6 +9494,19 @@ function ladBind(host){
   .vl-col{scroll-snap-align:center}
   .vt-row .k{position:sticky;left:0;z-index:1;background:var(--frost)}
 }
+
+.vs-chip .vs-chip-name{all:unset;cursor:pointer;font:600 13px 'Hanken Grotesk',sans-serif;color:var(--ink);width:auto;height:auto;white-space:nowrap}
+.vs-chip .vs-chip-name:hover{text-decoration:underline;background:none}
+.vs-chip.rep{box-shadow:0 0 0 2px var(--c)}
+.vs-start,.vl-add{display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;text-align:center;padding:40px 20px;border:1.5px dashed var(--line);border-radius:22px;color:var(--ink-soft);font-size:14px}
+.vs-start b,.vl-add b{font:700 18px 'Bricolage Grotesque',sans-serif;color:var(--ink)}
+.vs-start span{max-width:520px}
+.vl-add{min-height:300px}
+.vp-bub.miss{border-style:dashed;box-shadow:none;opacity:.8}
+.vp-bub.miss .v{color:var(--ink-faint);font-weight:600}
+
+.vs-chip{flex:none;white-space:nowrap}
+.vl-photo img{max-height:225px!important}
 </style>
 <script id="vs-js">
 /* =========================================================
@@ -9625,15 +9638,14 @@ function vsWinners(kind, vals){
 const vsFmt=(r,v)=>v==null?"–":r.kind==="energy"?"Class "+v:v+r.unit;
 /* one side of the 2-model poster: the same key parameters as the other side, in the same order,
    then the capabilities only this model has */
-function vsPosterItems(p, i, rows, techs){
+function vsPosterItems(p, i, specRows, techs, extras){
   let map={}; try{ map=vsPartMap(p,deptOf(p))||{}; }catch(_){}
-  const specs=rows.slice(0,4).map(r=>({k:r.k, v:vsFmt(r,r.vals[i]), win:r.win.has(i), part:map[r.k]||null}));
-  const other=techs[1-i]||[];
   const tl=t=>t==="Connected"?"Connected · "+(connectedVia(p)||"app"):t;
-  const extras=techs[i].filter(t=>!TECH_MINOR.has(t)&&!other.includes(t)).slice(0,3)
-    .map(t=>({k:map[t]?map[t].name:"Extra", v:tl(t), win:true, part:map[t]||null}))
-    .sort((x,y)=>(x.part?x.part.y:.5)-(y.part?y.part.y:.5));
-  return {specs, extras};
+  const specs=specRows.map(r=>({k:r.k, v:vsFmt(r,r.vals[i]), win:r.win.has(i), part:map[r.k]||null}));
+  const ex=extras.map(t=>{ const pt=map[t]||null, k=pt?pt.name:"Capability";
+    return techs[i].includes(t) ? {k, v:tl(t), win:true, part:pt}
+                                : {k, v:"✗ "+(t==="Connected"?"Not connected":t), win:false, miss:true, part:pt}; });
+  return {specs, extras:ex};
 }
 /* the appliance's outline inside its photo (white background trimmed), cached per photo */
 const _vsBox=new Map();
@@ -9659,13 +9671,13 @@ function vsHead(p, dept){
 }
 function vsPriceBlock(price, others, offers){
   const low=Math.min(...Object.values(offers).concat([price])), cheapest=Math.min(...others);
-  const tag=others.length===1 ? (price<others[0]?`<span class="gap">${vsEur(others[0]-price)} cheaper</span>`:"")
+  const tag=!others.length ? "" : others.length===1 ? (price<others[0]?`<span class="gap">${vsEur(others[0]-price)} cheaper</span>`:"")
     : (price<=cheapest?`<span class="gap">Cheapest</span>`:`<span class="more">+${vsEur(price-Math.min(cheapest,price))}</span>`);
   return `<div class="vp-price"><span class="big">${vsEur(price)}</span>${tag}
     <div class="shops">${vsShops.filter(s=>offers[s]!=null).map(s=>`<span class="${offers[s]===low?"low":""}">${esc(SITE_LABEL[s])} ${vsEur(offers[s])}</span>`).join("")}</div></div>`;
 }
 function vsPosterSide(p, side, price, other, it, offers, dept){
-  const img=vsPhoto(p), bub=(x,i)=>`<div class="vp-bub${x.win?" win":""}" style="animation-delay:${.08*i+.1}s"${x.part?` data-px="${x.part.x}" data-py="${x.part.y}"`:""}><div class="k">${esc(x.k)}</div><div class="v">${esc(String(x.v))}${x.win?'<span class="star">★</span>':""}</div></div>`;
+  const img=vsPhoto(p), bub=(x,i)=>`<div class="vp-bub${x.win?" win":""}${x.miss?" miss":""}" style="animation-delay:${.08*i+.1}s"${x.part?` data-px="${x.part.x}" data-py="${x.part.y}"`:""}><div class="k">${esc(x.k)}</div><div class="v">${esc(String(x.v))}${x.win?'<span class="star">★</span>':""}</div></div>`;
   const n=it.specs.length+Math.max(1,it.extras.length);
   return `<div class="vp-side ${side}">
     <div class="vp-head">${vsHead(p,dept)}</div>
@@ -9674,7 +9686,7 @@ function vsPosterSide(p, side, price, other, it, offers, dept){
       <div class="vp-plate" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}</div><span class="glare"></span></div>
       <div class="vp-bubs">${it.specs.map(bub).join("")}
         <div class="vp-div">Extra capabilities</div>
-        ${it.extras.length?it.extras.map((x,i)=>bub(x,i+it.specs.length)).join(""):`<div class="vp-none">Nothing the other model lacks</div>`}</div>
+        ${it.extras.length?it.extras.map((x,i)=>bub(x,i+it.specs.length)).join(""):`<div class="vp-none">Same capabilities on both</div>`}</div>
     </div>
     ${vsPriceBlock(price,[other],offers)}
   </div>`;
@@ -9719,7 +9731,8 @@ function vsDrawLines(host){
     const prod=I?{x:I.left+box.l*I.width,y:I.top+box.t*I.height,w:(box.r-box.l)*I.width,h:(box.b-box.t)*I.height}:null;
     const col=a?"var(--cobalt)":"var(--aqua)", bubs=[...st.querySelectorAll(".vp-bub")], n=bubs.length, used={}, geo=[];
     svg.setAttribute("viewBox",`0 0 ${S.width} ${S.height}`);
-    svg.innerHTML=bubs.map((b,i)=>{ const B=b.getBoundingClientRect(), win=b.classList.contains("win");
+    svg.innerHTML=bubs.map((b,i)=>{ const B=b.getBoundingClientRect(), win=b.classList.contains("win"), miss=b.classList.contains("miss");
+      if(miss){ geo.push({x1:0,y1:0,x2:0,y2:0,mx:0}); return ""; }   // a capability this model lacks: no arrow, nothing to point at
       const x1=(a?B.right:B.left)-S.left, y1=B.top+B.height/2-S.top;
       let x2,y2;
       if(prod && b.dataset.px!=null){
@@ -9733,8 +9746,8 @@ function vsDrawLines(host){
       const mx=(x1+x2)/2, len=Math.hypot(x2-x1,y2-y1)*1.25+20;
       geo.push({x1,y1,x2,y2,mx});
       const c=win?col:"var(--ink-faint)";
-      return `<path data-i="${i}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:.55}"/>
-        <circle data-i="${i}" cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${c}" stroke="#fff" stroke-width="${win?1.5:1}"/>${win?`<circle data-i="${i}" class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
+      return `<path data-i="${i}" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}" stroke="${c}" style="--len:${len.toFixed(0)};opacity:${win?1:miss?.28:.55}"/>
+        <circle data-i="${i}" cx="${x2}" cy="${y2}" r="${win?5:3.5}" fill="${miss?"none":c}" stroke="${miss?c:"#fff"}" stroke-width="${win?1.5:1}" opacity="${miss?.5:1}"/>${win?`<circle data-i="${i}" class="pulse" cx="${x2}" cy="${y2}" r="6" fill="none" stroke="${c}" stroke-width="1.5"/>`:""}`; }).join("");
     sd._vsGeo={flt, items:geo.map((g,i)=>({...g, path:svg.querySelector(`path[data-i="${i}"]`), dots:[...svg.querySelectorAll(`circle[data-i="${i}"]`)]}))};
     vsAnimLines();
   });
@@ -9766,18 +9779,31 @@ document.addEventListener("pointermove",e=>{
   pl.style.setProperty("--gx",((x+.5)*100).toFixed(0)+"%"); pl.style.setProperty("--gy",((y+.5)*100).toFixed(0)+"%");
 },{passive:true});
 document.addEventListener("pointerout",e=>{ const st=e.target.closest&&e.target.closest(".vp-stage"); if(st&&!st.contains(e.relatedTarget)){ const pl=st.querySelector(".vp-plate"); if(pl) pl.style.transform=""; } });
+function vsLoad(d){ try{ const v=JSON.parse(localStorage.getItem("pricedge_vs_"+d)||"[]"); return Array.isArray(v)?v.map(String):[]; }catch(_){ return []; } }
+function vsSave(d,ids){ try{ localStorage.setItem("pricedge_vs_"+d, JSON.stringify(ids)); }catch(_){} }
 function renderVs(){
   const host=document.getElementById("vsHost"); if(!host) return;
   _vsBestC=new Map();
   const L=deptList().filter(p=>f.price(p)!=null);
-  if(!VS.ids) VS.ids=[VS.a,VS.b].filter(x=>x!=null).map(String);
-  let ids=VS.ids.filter(id=>{ const p=vsFind(id); return p && deptOf(p)===state.dept; });
+  if(!VS.ids || VS.dept!==state.dept){ VS.ids=vsLoad(state.dept); VS.rep=null; }
   VS.dept=state.dept;
-  if(!ids.length){ const mine=L.filter(isMyBrand).sort((x,y)=>vsBest(x)-vsBest(y)); const A=mine[Math.floor(mine.length/2)]||L[0]; if(A) ids=[String(f.id(A))]; }
-  if(ids.length===1){ const r=vsSuggestRival(vsFind(ids[0]), ids); if(r) ids.push(String(f.id(r))); }
-  VS.ids=ids=[...new Set(ids)].slice(0,VS_MAX);
+  let ids=[...new Set(VS.ids.map(String))].filter(id=>{ const p=vsFind(id); return p && deptOf(p)===state.dept; }).slice(0,VS_MAX);
+  VS.ids=ids; vsSave(state.dept, ids);
+  if(VS.rep!=null && VS.rep>=ids.length) VS.rep=null;
   const Ps=ids.map(vsFind), N=Ps.length;
-  if(N<2){ host.innerHTML='<div class="vs-empty">Not enough products in this department to compare.</div>'; return; }
+  const ph={cooling:"fridge",laundry:"washer",cooking:"oven, hob, hood…",dishwashing:"dishwasher"}[state.dept]||"model";
+  const chips=Ps.map((p,i)=>`<span class="vs-chip${VS.rep===i?" rep":""}" style="--c:${VS_COL[i]}"><i></i><button class="vs-chip-name" data-vs-rep="${i}" title="Replace this model">${esc(ladBrand(p))} ${esc(extractModel(f.name(p)).code||"")}</button><button data-vs-del="${i}" title="Remove" aria-label="Remove">×</button></span>`).join("");
+  const holder=VS.rep!=null ? `Replace ${ladBrand(Ps[VS.rep])} ${extractModel(f.name(Ps[VS.rep])).code||""} with…`
+    : N ? `+ Add a ${ph} to compare (up to ${VS_MAX})` : `Search a ${ph} by name or model code…`;
+  const pick=`<div class="vs-pick2">${chips}
+    ${N<VS_MAX||VS.rep!=null?`<div class="vs-search"><input id="vs-add" type="search" autocomplete="off" placeholder="${esc(holder)}" aria-label="Search a model"><div class="vs-res" id="vs-res-add" hidden></div></div>`:""}
+    ${N>=1&&N<VS_MAX?`<button class="vs-btn" id="vsRival" title="Add the closest same-spec rival of ${esc(N?ladBrand(Ps[0]):"")}">+ Closest rival</button>`:""}
+    ${N===2?`<button class="vs-btn" id="vsSwap">⇄ Swap</button>`:""}
+    ${N?`<button class="vs-btn" id="vsClear" title="Start a new comparison">Clear</button>`:""}</div>`;
+  if(!N){
+    host.innerHTML=pick+`<div class="vs-start"><b>Pick the models to compare</b><span>Search one of your ${ph}s by name or code, then add up to four rivals, or tap <em>Closest rival</em> after your first pick. Any model's details also has a “Compare 1 vs 1” button.</span></div>`;
+    vsBind(host, L); setTimeout(()=>host.querySelector("#vs-add")?.focus({preventScroll:true}),50); return;
+  }
   const dept=deptOf(Ps[0]), best=Ps.map(vsBest), offers=Ps.map(vsOffers);
   const rows=vsRows(dept).map(([k,fn,kind,unit])=>{ const vals=Ps.map(p=>{ try{ return fn(p); }catch(_){ return null; } });
     return {k,kind,unit,vals,win:vsWinners(kind,vals)}; }).filter(r=>r.vals.some(v=>v!=null));
@@ -9785,17 +9811,25 @@ function renderVs(){
   const allT=[...new Set(techs.flat())].sort((x,y)=>rank(x)-rank(y));
   const cheapest=vsWinners("low",best);
 
-  // pickers: chips for the models on the page, a search to add more
-  const chips=Ps.map((p,i)=>`<span class="vs-chip" style="--c:${VS_COL[i]}"><i></i>${esc(ladBrand(p))} ${esc(extractModel(f.name(p)).code||"")}<button data-vs-del="${i}" title="Remove" aria-label="Remove">×</button></span>`).join("");
-  const ph={cooling:"fridge",laundry:"washer",cooking:"oven, hob, hood…",dishwashing:"dishwasher"}[dept]||"model";
-  const pick=`<div class="vs-pick2">${chips}
-    ${N<VS_MAX?`<div class="vs-search"><input id="vs-add" type="search" autocomplete="off" placeholder="+ Add a ${ph} (up to ${VS_MAX})" aria-label="Add a model"><div class="vs-res" id="vs-res-add" hidden></div></div><button class="vs-btn" id="vsRival">+ Closest rival</button>`:""}
-    ${N===2?`<button class="vs-btn" id="vsSwap">⇄ Swap</button>`:""}</div>`;
 
   // hero: poster for two, line-up for three to five
   let hero;
+  if(N===1){
+    hero=`<div class="vl" style="--n:2">${vsLineupCol(Ps[0],0,best[0],best,offers[0],dept,rows,techs)}
+      <div class="vl-add"><b>Add a model to compare</b><span>Search above, or let Pricedge pick the closest same-spec rival.</span><button class="vs-btn" id="vsRival2">+ Closest rival</button></div></div>`;
+    host.innerHTML=pick+hero;
+    vsBind(host, L); requestAnimationFrame(()=>vsPlacePins(host));
+    host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>vsPlacePins(host),{once:true}));
+    return;
+  }
   if(N===2){
-    hero=`<div class="vp">${vsPosterSide(Ps[0],"a",best[0],best[1],vsPosterItems(Ps[0],0,rows,techs),offers[0],dept)}<div class="vp-vs"><b>VS</b></div>${vsPosterSide(Ps[1],"b",best[1],best[0],vsPosterItems(Ps[1],1,rows,techs),offers[1],dept)}</div>`;
+    // same parameters in the same order on both sides (ordered by where they sit on the appliance),
+    // then every capability only one of them has, as a row on both sides
+    let mapA={}; try{ mapA=vsPartMap(Ps[0],dept)||{}; }catch(_){}
+    const specRows=rows.slice(0,4).map((r,j)=>({r,y:mapA[r.k]?mapA[r.k].y:(j+.5)/4})).sort((a,b)=>a.y-b.y).map(x=>x.r);
+    const ex=allT.filter(t=>!TECH_MINOR.has(t) && techs[0].includes(t)!==techs[1].includes(t)).slice(0,4)
+      .sort((a,b)=>(mapA[a]?mapA[a].y:.5)-(mapA[b]?mapA[b].y:.5));
+    hero=`<div class="vp">${vsPosterSide(Ps[0],"a",best[0],best[1],vsPosterItems(Ps[0],0,specRows,techs,ex),offers[0],dept)}<div class="vp-vs"><b>VS</b></div>${vsPosterSide(Ps[1],"b",best[1],best[0],vsPosterItems(Ps[1],1,specRows,techs,ex),offers[1],dept)}</div>`;
   } else {
     hero=`<div class="vl" style="--n:${N}">${Ps.map((p,i)=>vsLineupCol(p,i,best[i],best,offers[i],dept,rows,techs)).join("")}</div>`;
   }
@@ -9823,6 +9857,9 @@ function renderVs(){
 function vsBind(host, L){
   host.querySelectorAll("[data-vs-del]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); VS.ids.splice(+b.dataset.vsDel,1); renderVs(); }));
   host.querySelector("#vsSwap")?.addEventListener("click",()=>{ VS.ids.reverse(); renderVs(); });
+  host.querySelector("#vsClear")?.addEventListener("click",()=>{ VS.ids=[]; VS.rep=null; renderVs(); });
+  host.querySelector("#vsRival2")?.addEventListener("click",()=>host.querySelector("#vsRival")?.click());
+  host.querySelectorAll("[data-vs-rep]").forEach(b=>b.addEventListener("click",()=>{ VS.rep=VS.rep===+b.dataset.vsRep?null:+b.dataset.vsRep; renderVs(); if(VS.rep!=null) setTimeout(()=>host.querySelector("#vs-add")?.focus(),30); }));
   host.querySelector("#vsRival")?.addEventListener("click",()=>{ const r=vsSuggestRival(vsFind(VS.ids[0]), VS.ids); if(r){ VS.ids.push(String(f.id(r))); renderVs(); } });
   // hovering a technology row lights its pin on every photo
   host.querySelectorAll(".vt-row[data-tech]").forEach(r=>{
@@ -9833,19 +9870,19 @@ function vsBind(host, L){
   let t=null;
   inp.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(()=>{
     const raw=inp.value.trim().toUpperCase(), q=raw.replace(/\s+/g,""); if(q.length<2){ box.hidden=true; return; }
-    const hits=[], seen=new Set(VS.ids.map(id=>extractModel(f.name(vsFind(id))).code));
+    const hits=[], seen=new Set(VS.ids.map(id=>{ const q=vsFind(id); return q?extractModel(f.name(q)).code:id; }));
     for(const p of L){ const nm=f.name(p).toUpperCase(); if(!nm.replace(/\s+/g,"").includes(q) && !nm.includes(raw)) continue;
       const key=extractModel(f.name(p)).code||f.id(p); if(seen.has(key)) continue; seen.add(key); hits.push(p); if(hits.length>=8) break; }
     box.innerHTML=hits.length? hits.map(p=>{ const img=f.image(p); return `<button data-id="${esc(String(f.id(p)))}">${img?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="ph"></span>'}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(modelTitle(f.name(p),44))}</span><b>${vsEur(vsBest(p))}</b></button>`; }).join("") : '<div style="padding:10px;color:var(--ink-soft);font-size:13px">No model matches.</div>';
     box.hidden=false;
-    box.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ VS.ids.push(b.dataset.id); box.hidden=true; renderVs(); }));
+    box.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ if(VS.rep!=null) VS.ids[VS.rep]=b.dataset.id; else VS.ids.push(b.dataset.id); VS.rep=null; box.hidden=true; renderVs(); }));
   },150); });
   inp.addEventListener("keydown",e=>{ if(e.key==="Escape") box.hidden=true; });
   document.addEventListener("click",e=>{ if(!box.parentNode.contains(e.target)) box.hidden=true; },{once:true});
 }
 /* "Compare 1 vs 1" from any model's details */
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-vs-open]"); if(!b) return;
-  const p=vsFind(b.dataset.vsOpen); if(!p) return; VS.ids=[String(f.id(p))]; VS.dept=deptOf(p);
+  const p=vsFind(b.dataset.vsOpen); if(!p) return; VS.ids=[String(f.id(p))]; VS.rep=null; VS.dept=deptOf(p); vsSave(deptOf(p),VS.ids);
   document.getElementById("mpClose")?.click(); location.hash="#"+deptOf(p)+"/vs"; });
 </script>
 
