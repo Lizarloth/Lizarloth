@@ -60,6 +60,15 @@ reduced-motion.
   page), so it comes only through the "Send to Pricedge" button (v4) and is listed in
   `BROWSER_ONLY_SITES` in `local_runner.py`: never add it to an automated pass.
   The dashboard's `LIVE_SITES` lists only shops that have data.
+- Photo library (3 Dec 2026, build S73): one gallery per model, shared by every shop
+  that sells it (match groups confirmed/codeonly). Photos come only from product pages
+  already loaded: the spec pass and the Kotsovolos stock check read the page's
+  schema.org "image" list (`scraper/gallery.py`), and a "Send to Pricedge" capture of a
+  Public/Apothema product page sends it. Stored once as `__images` in `pdp_specs` and
+  never refetched; `/api/products` carries only `photos` (count), links come from
+  `GET /api/gallery/{id}`. The spec pass asks for one page per model with no photos
+  (need 4), inside its usual 150-page cap. The PC only updated itself from 3 Dec
+  (its run_daily.cmd predated the self-update; fixed by a manual `git pull`).
 - BestPrice: its MCP terms forbid automated price monitoring without written
   permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance

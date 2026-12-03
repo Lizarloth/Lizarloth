@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S72</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S73</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -3810,7 +3810,8 @@ function renderModelPanel(p, keepScroll){
   const mine=isMyBrand(p);
   const type=LAUNCH_CAT[p.category]||(typeof SUBCAT_LABEL!=="undefined"&&SUBCAT_LABEL[categorize(p)])||p.category||"";
   const rating=modelRating(members), badges=ratingBadges(p, rating);
-  document.getElementById("mpHead").innerHTML = `${img?`<img src="${esc(img)}" alt="" onerror="this.style.visibility='hidden'">`:'<span class="mp-ph"></span>'}
+  const nPh=galCount(p);
+  document.getElementById("mpHead").innerHTML = `${img?`<button class="mp-photo" data-gal="${esc(String(f.id(p)))}" title="${nPh>1?"See all "+nPh+" photos (zoom in)":"Enlarge and zoom"}" aria-label="Open photos"><img src="${esc(img)}" alt="" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">${nPh>1?`<span class="cnt">${nPh}</span>`:""}</button>`:'<span class="mp-ph"></span>'}
     <div style="min-width:0"><div class="mp-title">${esc(modelTitle(f.name(p),60))}${mine?' <span class="mine-tag" style="display:inline-block;background:var(--cobalt);color:#fff;font:700 11px \'Hanken Grotesk\';padding:2px 7px;border-radius:99px;vertical-align:middle">YOURS</span>':""}</div>
     <div class="mp-sub">${esc(DEPT_NAME[dept]||dept)}${type?" · "+esc(type):""} · ${members.length} listing${members.length!==1?"s":""}${rating?" · "+ratingChipHTML(rating):""} ${ratingBadgesHTML(badges)}</div>
     <div class="mp-sub" style="font-size:11.5px">${esc(short(f.name(p),110))}</div><button class="vs-open" data-vs-open="${esc(String(f.id(p)))}">⇄ Compare 1 vs 1</button></div>`;
@@ -9711,6 +9712,7 @@ function vsPosterSide(p, side, price, other, it, offers, dept){
         <div class="vp-div">Extra capabilities</div>
         ${it.extras.length?it.extras.map((x,i)=>bub(x,i+it.specs.length)).join(""):`<div class="vp-none">Same capabilities on both</div>`}</div>
     </div>
+    <div class="vs-thumbs" data-vsg="${esc(String(f.id(p)))}"></div>
     ${vsPriceBlock(price,[other],offers)}
   </div>`;
 }
@@ -9723,6 +9725,7 @@ function vsLineupCol(p, i, price, all, offers, dept, rows, techs){
     <button class="vl-x" data-vs-del="${i}" title="Remove from comparison" aria-label="Remove">×</button>
     <div class="vp-head">${vsHead(p,dept)}</div>
     <div class="vp-stage vl-stage"><div class="vp-plate vl-photo" data-model="${esc(String(f.id(p)))}" title="Open model details"><div class="flt"><span class="floor"></span>${img?`<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">`:""}<div class="vl-pins">${pins}</div></div><span class="glare"></span></div></div>
+    <div class="vs-thumbs" data-vsg="${esc(String(f.id(p)))}"></div>
     ${vsPriceBlock(price, all.filter((_,j)=>j!==i), offers)}
     <div class="vl-chips">${rows.slice(0,3).map(r=>`<span class="${r.win.has(i)?"win":""}">${esc(vsFmt(r,r.vals[i]))}</span>`).join("")}</div>
   </div>`;
@@ -9843,6 +9846,7 @@ function renderVs(){
     host.innerHTML=pick+hero;
     vsBind(host, L); requestAnimationFrame(()=>vsPlacePins(host));
     host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>vsPlacePins(host),{once:true}));
+    vsThumbs(host);
     return;
   }
   if(N===2){
@@ -9877,6 +9881,7 @@ function renderVs(){
   vsBind(host, L);
   requestAnimationFrame(()=>{ vsDrawLines(host); vsPlacePins(host); });
   host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>{ vsDrawLines(host); vsPlacePins(host); },{once:true}));
+  vsThumbs(host);
 }
 function vsBind(host, L){
   host.querySelectorAll("[data-vs-del]").forEach(b=>b.addEventListener("click",e=>{ e.stopPropagation(); VS.ids.splice(+b.dataset.vsDel,1); renderVs(); }));
@@ -10270,6 +10275,189 @@ function addLicenceSheet(X, wb){
 }
 
 authStart();
+</script>
+
+<style id="gal-css">
+/* ---- Photo library: one gallery per model (all shops), with zoom ---- */
+.gx{position:fixed;inset:0;z-index:260;display:none;flex-direction:column;background:rgba(14,16,16,.92);backdrop-filter:blur(6px);color:#f2f2f2;touch-action:none}
+.gx.open{display:flex}
+.gx-top{display:flex;align-items:center;gap:12px;padding:12px 16px;font:600 13px 'Hanken Grotesk',system-ui,sans-serif}
+.gx-top .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gx-top .n{opacity:.7;font-weight:500}
+.gx-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);color:#fff;border-radius:99px;min-width:38px;height:38px;padding:0 12px;font:600 14px system-ui;cursor:pointer}
+.gx-btn:hover{background:rgba(255,255,255,.2)}
+.gx-btn:focus-visible{outline:2px solid #6FD3D3;outline-offset:2px}
+.gx-stage{position:relative;flex:1;min-height:0;overflow:hidden;cursor:zoom-in}
+.gx-stage.zoomed{cursor:grab}.gx-stage.drag{cursor:grabbing}
+.gx-stage img{position:absolute;left:50%;top:50%;max-width:min(92vw,1100px);max-height:calc(100% - 24px);background:#fff;border-radius:14px;
+  transform-origin:0 0;user-select:none;-webkit-user-drag:none;will-change:transform}
+.gx-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:46px;height:46px;font-size:22px}
+.gx-nav.p{left:14px}.gx-nav.n{right:14px}
+.gx-thumbs{display:flex;gap:8px;justify-content:center;padding:10px 16px 16px;overflow-x:auto}
+.gx-thumbs button{flex:0 0 64px;height:64px;padding:3px;border-radius:10px;background:#fff;border:2px solid transparent;cursor:pointer;opacity:.6}
+.gx-thumbs button.on{border-color:#6FD3D3;opacity:1}
+.gx-thumbs img{width:100%;height:100%;object-fit:contain}
+.gx-src{font:500 11.5px system-ui;opacity:.6;text-align:center;padding-bottom:6px}
+@media (max-width:640px){ .gx-nav{display:none} .gx-thumbs button{flex-basis:52px;height:52px} }
+/* model panel: the photo opens the library */
+.mp-photo{position:relative;flex:0 0 64px;padding:0;border:0;background:none;cursor:zoom-in}
+.mp-photo img{display:block}
+.mp-photo .cnt{position:absolute;right:-6px;bottom:-6px;background:var(--cobalt);color:#fff;font:700 10.5px 'Hanken Grotesk',system-ui;padding:2px 6px;border-radius:99px;box-shadow:0 0 0 2px var(--bg,#fff)}
+/* 1 vs 1: the model's other photos under its picture */
+.vs-thumbs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;min-height:0;margin:2px 0 6px}
+.vs-thumbs:empty{display:none}
+.vs-thumbs button{width:40px;height:40px;padding:2px;border-radius:9px;background:#fff;border:1.5px solid var(--line);cursor:pointer;opacity:.75}
+.vs-thumbs button.on{border-color:var(--cobalt);opacity:1}
+.vs-thumbs button img{width:100%;height:100%;object-fit:contain}
+.vs-thumbs .z{width:auto;padding:0 10px;font:600 12px 'Hanken Grotesk',system-ui;color:var(--ink);background:var(--soft-bg,#f3f3f0)}
+.vp-side.alt .vp-lines,.vl-col.alt .vl-pins{opacity:0;transition:opacity .2s}
+@media (prefers-reduced-motion:reduce){ .gx-stage img{transition:none!important} }
+</style>
+<div class="gx" id="gx" role="dialog" aria-modal="true" aria-label="Product photos" aria-hidden="true">
+  <div class="gx-top"><span class="t" id="gxTitle"></span><span class="n" id="gxCount"></span>
+    <button class="gx-btn" id="gxZoom" title="Zoom (double-click the photo, or scroll)">＋</button>
+    <button class="gx-btn" id="gxClose" title="Close (Esc)" aria-label="Close">✕</button></div>
+  <div class="gx-stage" id="gxStage"><img id="gxImg" alt="" referrerpolicy="no-referrer" draggable="false">
+    <button class="gx-btn gx-nav p" id="gxPrev" aria-label="Previous photo">‹</button>
+    <button class="gx-btn gx-nav n" id="gxNext" aria-label="Next photo">›</button>
+</div>
+  <div class="gx-src" id="gxSrc"></div>
+  <div class="gx-thumbs" id="gxThumbs"></div>
+</div>
+<script id="gal-js">
+/* One gallery per model: the fullest photo list any shop gave for it (server
+   picks it across the same model's listings). Fetched once per model per visit. */
+const _GAL = new Map();
+/* same photo in another size -> same key */
+function galKey(u){ return String(u).split("?")[0].toLowerCase().replace(/(\/files\/productimages\/(?:s\/)?)resized\//,"$1").replace(/[_-]\d{2,4}x\d{2,4}(?=\.\w+$)/,"").replace(/%20| /g,""); }
+function galMembers(p){ let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} return [p, ...sib]; }
+function galCount(p){ return Math.max(0, ...galMembers(p).map(q=>+q.photos||0)); }
+function galleryFor(p){
+  const id=String(f.id(p));
+  if(_GAL.has(id)) return _GAL.get(id);
+  const own=[...new Set(galMembers(p).map(f.image).filter(Boolean))];
+  const host=galMembers(p).find(q=>(+q.photos||0)===galCount(p) && q.photos);
+  const pr=(host ? api("/api/gallery/"+encodeURIComponent(f.id(host))).then(r=>r.images||[]).catch(()=>[]) : Promise.resolve([]))
+    .then(g=>{ const out=[], seen=new Set();
+      /* the shop's gallery first (largest sizes); a listing photo only if it's a different shot */
+      for(const u of [...g, ...own]){ if(!u) continue; const k=galKey(u); if(seen.has(k)) continue; seen.add(k); out.push(u); }
+      return out.slice(0,10); });
+  _GAL.set(id, pr);
+  return pr;
+}
+/* ---- viewer ---- */
+const GX={list:[], i:0, s:1, x:0, y:0, ptr:new Map(), pinch:null, drag:null};
+function gxEl(id){ return document.getElementById(id); }
+function gxOpen(list, i, title, src){
+  if(!list || !list.length) return;
+  GX.list=list; GX.i=Math.max(0,Math.min(i||0,list.length-1));
+  gxEl("gxTitle").textContent=title||"";
+  gxEl("gxSrc").textContent=src||"";
+  gxEl("gxThumbs").innerHTML=list.length>1?list.map((u,j)=>`<button data-gx="${j}" aria-label="Photo ${j+1}"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></button>`).join(""):"";
+  gxEl("gxPrev").hidden=gxEl("gxNext").hidden=list.length<2;
+  const g=gxEl("gx"); g.classList.add("open"); g.setAttribute("aria-hidden","false");
+  gxShow(GX.i);
+  gxEl("gxClose").focus({preventScroll:true});
+}
+function gxClose(){ const g=gxEl("gx"); g.classList.remove("open"); g.setAttribute("aria-hidden","true"); }
+function gxShow(i){
+  const n=GX.list.length; GX.i=(i+n)%n;
+  const im=gxEl("gxImg");
+  im.onerror=()=>{ if(GX.list.length>1){ GX.list.splice(GX.i,1); gxEl("gxThumbs").querySelectorAll("button").forEach((b,j)=>{ if(j===GX.i) b.remove(); });
+    gxEl("gxThumbs").querySelectorAll("button").forEach((b,j)=>b.dataset.gx=j); gxShow(GX.i); } };
+  im.onload=()=>gxReset();
+  im.src=GX.list[GX.i];
+  gxEl("gxCount").textContent=n>1?`${GX.i+1} / ${n}`:"";
+  gxEl("gxThumbs").querySelectorAll("button").forEach((b,j)=>b.classList.toggle("on",j===GX.i));
+  const on=gxEl("gxThumbs").querySelector("button.on"); if(on) on.scrollIntoView({block:"nearest",inline:"center"});
+  gxReset();
+}
+function gxApply(){
+  const im=gxEl("gxImg"), w=im.offsetWidth, h=im.offsetHeight;
+  im.style.transform=`translate(${-w/2+GX.x}px,${-h/2+GX.y}px) scale(${GX.s})`;
+  gxEl("gxStage").classList.toggle("zoomed",GX.s>1.01);
+  gxEl("gxZoom").textContent=GX.s>1.01?"－":"＋";
+}
+function gxReset(){ GX.s=1; GX.x=0; GX.y=0; gxApply(); }
+/* zoom by k around a point (cx,cy) of the stage */
+function gxZoomAt(k, cx, cy){
+  const st=gxEl("gxStage").getBoundingClientRect(), im=gxEl("gxImg");
+  const s2=Math.max(1,Math.min(6,GX.s*k)); if(s2===GX.s) return;
+  // the image's top-left corner on screen, then keep the point under the cursor still
+  const ox=st.width/2-im.offsetWidth/2+GX.x, oy=st.height/2-im.offsetHeight/2+GX.y;
+  const px=cx-st.left, py=cy-st.top, r=s2/GX.s;
+  GX.x+= (px-ox)*(1-r); GX.y+= (py-oy)*(1-r); GX.s=s2;
+  if(GX.s<=1.01){ GX.x=0; GX.y=0; }
+  gxApply();
+}
+(function(){
+  const st=gxEl("gxStage");
+  gxEl("gxClose").onclick=gxClose;
+  gxEl("gxPrev").onclick=e=>{ e.stopPropagation(); gxShow(GX.i-1); };
+  gxEl("gxNext").onclick=e=>{ e.stopPropagation(); gxShow(GX.i+1); };
+  gxEl("gxZoom").onclick=()=>{ const r=st.getBoundingClientRect(); GX.s>1.01?gxReset():gxZoomAt(2.5, r.left+r.width/2, r.top+r.height/2); };
+  gxEl("gxThumbs").addEventListener("click",e=>{ const b=e.target.closest("[data-gx]"); if(b) gxShow(+b.dataset.gx); });
+  gxEl("gx").addEventListener("click",e=>{ if(e.target.id==="gx") gxClose(); });
+  st.addEventListener("click",e=>{ if(e.target===st && GX.s<=1.01 && !GX.moved) gxClose(); });
+  st.addEventListener("dblclick",e=>{ if(e.target.closest(".gx-nav")) return; GX.s>1.01?gxReset():gxZoomAt(2.5,e.clientX,e.clientY); });
+  st.addEventListener("wheel",e=>{ e.preventDefault(); gxZoomAt(e.deltaY<0?1.18:1/1.18, e.clientX, e.clientY); },{passive:false});
+  st.addEventListener("pointerdown",e=>{ if(e.target.closest(".gx-nav")) return;
+    st.setPointerCapture(e.pointerId); GX.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY}); GX.moved=false;
+    if(GX.ptr.size===2){ const [a,b]=[...GX.ptr.values()]; GX.pinch={d:Math.hypot(a.x-b.x,a.y-b.y), s:GX.s}; GX.drag=null; }
+    else GX.drag={x:e.clientX,y:e.clientY,ox:GX.x,oy:GX.y,t:Date.now()}; });
+  st.addEventListener("pointermove",e=>{ if(!GX.ptr.has(e.pointerId)) return; GX.ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(GX.pinch && GX.ptr.size===2){ const [a,b]=[...GX.ptr.values()], d=Math.hypot(a.x-b.x,a.y-b.y);
+      gxZoomAt((GX.pinch.s*d/GX.pinch.d)/GX.s,(a.x+b.x)/2,(a.y+b.y)/2); GX.moved=true; return; }
+    if(GX.drag){ const dx=e.clientX-GX.drag.x, dy=e.clientY-GX.drag.y; if(Math.abs(dx)+Math.abs(dy)>4) GX.moved=true;
+      if(GX.s>1.01){ GX.x=GX.drag.ox+dx; GX.y=GX.drag.oy+dy; st.classList.add("drag"); gxApply(); } } });
+  const up=e=>{ const d=GX.drag; GX.ptr.delete(e.pointerId); st.classList.remove("drag");
+    if(GX.ptr.size<2) GX.pinch=null;
+    if(d && GX.s<=1.01 && GX.list.length>1){ const dx=e.clientX-d.x; if(Math.abs(dx)>60 && Date.now()-d.t<600) gxShow(GX.i+(dx<0?1:-1)); }
+    GX.drag=null; setTimeout(()=>{ GX.moved=false; },0); };
+  st.addEventListener("pointerup",up); st.addEventListener("pointercancel",up);
+  document.addEventListener("keydown",e=>{ if(!gxEl("gx").classList.contains("open")) return;
+    if(e.key==="Escape"){ e.stopImmediatePropagation(); gxClose(); }
+    else if(e.key==="ArrowRight") gxShow(GX.i+1); else if(e.key==="ArrowLeft") gxShow(GX.i-1);
+    else if(e.key==="+"||e.key==="=") gxEl("gxZoom").click(); else if(e.key==="-") gxReset(); }, true);
+  window.addEventListener("resize",()=>{ if(gxEl("gx").classList.contains("open")) gxReset(); });
+})();
+function galOpenFor(p, startUrl){
+  const t=(typeof ladBrand==="function"?ladBrand(p)+" ":"")+(extractModel(f.name(p)).code||f.name(p));
+  galleryFor(p).then(list=>{ if(!list.length) return; let i=startUrl?list.indexOf(startUrl):0; gxOpen(list, i<0?0:i, t, "Photos as published by the shops · scroll or pinch to zoom, drag to move, ← → for the next photo"); });
+}
+/* any element with data-gal="<product id>" opens that model's photos */
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-gal]"); if(!el) return;
+  const {byId}=_prodIndex(), p=byId[String(el.dataset.gal)]; if(!p) return;
+  e.preventDefault(); e.stopPropagation(); galOpenFor(p);
+}, true);
+/* 1 vs 1: a row of the model's photos under its picture; the front photo keeps the pins */
+function vsThumbs(host){
+  const {byId}=_prodIndex();
+  host.querySelectorAll(".vs-thumbs[data-vsg]").forEach(box=>{
+    const p=byId[String(box.dataset.vsg)]; if(!p) return;
+    const side=box.closest(".vp-side,.vl-col"), img=side&&side.querySelector(".vp-plate img"); if(!img) return;
+    const front=img.getAttribute("src");
+    galleryFor(p).then(g=>{
+      const list=[front, ...g.filter(u=>galKey(u)!==galKey(front))].slice(0,8);
+      const big=new Map(g.map(u=>[galKey(u),u]));       // the viewer shows the largest size of each
+      box._big=list.map(u=>big.get(galKey(u))||u);
+      if(list.length<2){ box.innerHTML=`<button class="z" data-vsz="0" title="Enlarge and zoom">⤢ Zoom</button>`; }
+      else box.innerHTML=list.map((u,j)=>`<button data-vsi="${j}" class="${j?"":"on"}" title="${j?"Photo "+(j+1):"Front (with the technology pins)"}"><img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></button>`).join("")
+        +`<button class="z" data-vsz="1" title="Enlarge and zoom">⤢ Zoom</button>`;
+      box._list=list;
+      box.onclick=e=>{
+        const z=e.target.closest("[data-vsz]");
+        if(z){ const cur=box.querySelector("button.on"); gxOpen(box._big, cur?+cur.dataset.vsi:0, ladBrand(p)+" "+(extractModel(f.name(p)).code||""), "Photos as published by the shops · scroll or pinch to zoom, drag to move, ← → for the next photo"); return; }
+        const b=e.target.closest("[data-vsi]"); if(!b) return;
+        const j=+b.dataset.vsi; box.querySelectorAll("[data-vsi]").forEach(x=>x.classList.toggle("on",x===b));
+        side.classList.toggle("alt", j>0);
+        img.src=box._list[j];
+        if(j===0) img.addEventListener("load",()=>{ try{ vsDrawLines(host); vsPlacePins(host); }catch(_){} },{once:true});
+      };
+    });
+  });
+}
 </script>
 
 </body>

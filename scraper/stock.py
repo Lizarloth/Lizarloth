@@ -64,6 +64,8 @@ def public_status(session, sku_id):
 
 
 # ---- Kotsovolos: the stock chip on the product page ----
+import gallery
+_LAST_IMAGES = {}
 _K_CHIP = re.compile(r'insider-availability"><span class="MuiChip-label">([^<]+)<')
 _K_SCHEMA = re.compile(r'availability":"https://schema.org/(\w+)"')
 
@@ -75,6 +77,10 @@ def kotsovolos_status(session, url):
     if r.status_code in (403, 429):     # blocked / rate-limited: count as a failure
         r.raise_for_status()
     t = r.text
+    try:                                # the page we already have lists the photo gallery too
+        _LAST_IMAGES[url] = gallery.page_images(t, url)
+    except Exception:
+        pass
     m = _K_CHIP.search(t)
     if m:
         st = normalize(m.group(1))
@@ -126,8 +132,12 @@ def check(targets, log=print, pause=0.35, headers=None):
             time.sleep(SITE_PAUSE.get(site, pause))     # keep the pace on failures too
             continue
         ok[site] = ok.get(site, 0) + 1
-        if st:
-            out.append({"url": url, "availability": st})
+        imgs = _LAST_IMAGES.pop(url, None)
+        if st or imgs:
+            row = {"url": url, "availability": st}
+            if imgs:
+                row["images"] = imgs
+            out.append(row)
         if i % 100 == 0:
             log(f"   stock: {i}/{len(targets)} checked · {time.time()-t0:.0f}s")
         time.sleep(SITE_PAUSE.get(site, pause))
