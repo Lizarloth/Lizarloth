@@ -576,10 +576,14 @@ tbody tr{transition:background-color .15s ease}
 .pill.site-k{background:#FFE9E9;color:#B42424}
 .pill.site-p{background:#FFF0E2;color:#9C4F00}
 .pill.site-l{background:#E8F0FF;color:#1D4FB8}
+.pill.site-r{background:#E3F5EA;color:#1F6E43}
+.pill.site-a{background:#F3E8FB;color:#6E2E96}
 .pill.site-bp{background:#EEEAFB;color:#5236B8}
 [data-theme="dark"] .pill.ok{background:#0E2A1F;color:#5BBF8F}
 [data-theme="dark"] .pill.warn{background:#301715;color:#F08A70}
 [data-theme="dark"] .pill.site-k{background:#341716;color:#F2938A}
+[data-theme="dark"] .pill.site-r{background:#12301F;color:#7FD3A1}
+[data-theme="dark"] .pill.site-a{background:#2A1838;color:#C9A0EA}
 [data-theme="dark"] .pill.site-p{background:#33220F;color:#F0AE63}
 [data-theme="dark"] .pill.site-l{background:#15213A;color:#93B4F5}
 [data-theme="dark"] .pill.site-bp{background:#241D3D;color:#B6A6F2}
@@ -873,7 +877,7 @@ html[data-motion="reduce"] .rv{opacity:1;transform:none}
 .brand-tab{padding:9px 18px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink-soft);font:600 13px 'Hanken Grotesk';cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .12s var(--ease-out)}
 .brand-tab.on{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
 .brand-tab .b-cnt{margin-left:7px;opacity:.7;font-size:11.5px}
-.bp-row{display:grid;grid-template-columns:1.6fr repeat(3,1fr) 0.9fr;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--soft-bg)}
+.bp-row{display:grid;grid-template-columns:1.6fr repeat(var(--ns,3),1fr) 0.9fr;gap:10px;align-items:center;padding:12px 10px;border-bottom:1px solid var(--soft-bg)}
 .bp-row.head{font:600 11px 'Hanken Grotesk';letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);border-bottom:2px solid var(--line)}
 .bp-name{font-size:13px}
 .bp-name b{display:block;font-weight:600}
@@ -887,7 +891,7 @@ html[data-motion="reduce"] .rv{opacity:1;transform:none}
 .bp-flag.parity{background:#E2F8EE;color:#0E9263}
 .bp-flag.watch{background:#FFF1E6;color:#C2630E}
 .bp-flag.erosion{background:#FDE8E8;color:#C42B2B}
-@media(max-width:760px){.bp-row{grid-template-columns:1.4fr repeat(3,1fr);font-size:12px}.bp-row>.bp-spread{display:none}}
+@media(max-width:760px){.bp-row{grid-template-columns:1.4fr repeat(var(--ns,3),1fr);font-size:12px}.bp-row>.bp-spread{display:none}}
 
 /* Segments view */
 .seg-controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px}
@@ -1515,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-02-S70</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S71</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -2341,10 +2345,20 @@ const FEATURE_MAP = [
   {label:"Διαστάσεις",        keys:["Διάσταση ΥxΠxΒ (cm)","Διαστάσεις","Διαστάσεις (ΥxΠxΒ)"]},
 ];
 
-const SITE_LABEL = {kotsovolos:"Kotsovolos", public:"Public", plaisio:"Plaisio"};
-const SITE_PILL  = {kotsovolos:"site-k", public:"site-p", plaisio:"site-l"};
+const ALL_SITES = ["kotsovolos","public","plaisio","praktiker","apothema"];
+const SITE_LABEL = {kotsovolos:"Kotsovolos", public:"Public", plaisio:"Plaisio", praktiker:"Praktiker", apothema:"Apothema"};
+/* the shops that actually have data, in a fixed order; updated in place when data
+   loads, so every table, chart, filter and export follows (a new shop appears
+   only once it has products) */
+const LIVE_SITES = ALL_SITES.slice(0,3);
+function syncLiveSites(){
+  try{ const have=new Set(allProducts().map(p=>f.site(p))); const r=ALL_SITES.filter(x=>have.has(x));
+    if(r.length) LIVE_SITES.splice(0,LIVE_SITES.length,...r); }catch(_){}
+  document.documentElement.style.setProperty("--ns", LIVE_SITES.length);
+}
+const SITE_PILL  = {kotsovolos:"site-k", public:"site-p", plaisio:"site-l", praktiker:"site-r", apothema:"site-a"};
 // one colour per retailer everywhere: pills, chart lines and bars
-const SITE_COLOR = {kotsovolos:"#C42B2B", public:"#D06A00", plaisio:"#1F55C4", bestprice:"#5B3FC4"};
+const SITE_COLOR = {kotsovolos:"#C42B2B", public:"#D06A00", plaisio:"#1F55C4", praktiker:"#2E8B57", apothema:"#8A3FB8", bestprice:"#5B3FC4"};
 const BRANDS = ["WHIRLPOOL","SAMSUNG","LG","BOSCH","SIEMENS","PITSOS","DELONGHI","DE LONGHI","AEG","BEKO","HISENSE","TOSHIBA","SHARP","CANDY","LIEBHERR","MIELE","INVENTOR","MORRIS","UNITED","CROWN","MIDEA","HAIER","TCL","DAVOLINE","ELECTROLUX","INDESIT","HOTPOINT","GORENJE","TEKA","FINLUX","PHILCO","FRANKE","NEFF","SMEG","BERTAZZONI","KENDRIX","OMNYS","PROFI COOK","PROFICOOK","LA SOMMELIERE","JURO PRO","JURO-PRO","ESKIMO","ROBIN","CARAD","TELEFUNKEN","NASCO","KARAMCO",
   // cooking-only brands (hoods, hobs, cookers, microwaves)
   "ELICA","FABER","LA GERMANIA","PYRAMIS","CECOTEC","KÜPPERSBUSCH","KUPPERSBUSCH","HOOVER","BRANDT",
@@ -2501,8 +2515,8 @@ function cookTierLabel(n){
 const NAME_FIXES=[[/\bWHIRPOOL\b/gi,m=>m===m.toUpperCase()?"WHIRLPOOL":"Whirlpool"]];
 function cleanName(s){ let t=String(s||"").replace(/^["'\s]+|["'\s]+$/g,"").trim(); for(const [re,to] of NAME_FIXES) t=t.replace(re,to); return t || "—"; }
 function num(v){ if(v==null) return null; const n=parseFloat(String(v).replace(/[^\d.,]/g,"").replace(/\.(?=\d{3})/g,"").replace(",",".")); return isNaN(n)?null:n; }
-function normSite(s){ s=(s||"").toLowerCase(); if(s.includes("kots"))return"kotsovolos"; if(s.includes("public"))return"public"; if(s.includes("plaisio"))return"plaisio"; return s||"other"; }
-function guessSite(u){ if(u.includes("kotsovolos"))return"kotsovolos"; if(u.includes("public.gr"))return"public"; if(u.includes("plaisio"))return"plaisio"; return ""; }
+function normSite(s){ s=(s||"").toLowerCase(); if(s.includes("kots"))return"kotsovolos"; if(s.includes("public"))return"public"; if(s.includes("plaisio"))return"plaisio"; if(s.includes("praktiker"))return"praktiker"; if(s.includes("apothema"))return"apothema"; return s||"other"; }
+function guessSite(u){ if(u.includes("kotsovolos"))return"kotsovolos"; if(u.includes("public.gr"))return"public"; if(u.includes("plaisio"))return"plaisio"; if(u.includes("praktiker.gr"))return"praktiker"; if(u.includes("apothema.gr"))return"apothema"; return ""; }
 const fmt = v => v==null ? "—" : "€"+v.toLocaleString("el-GR",{minimumFractionDigits:2,maximumFractionDigits:2});
 
 /* =========================================================
@@ -3165,7 +3179,7 @@ function renderLBrands(){
   }
 
   // parity table — widest spread first, laundry specs under each model name
-  const head = `<div class="bp-row head"><div>Model</div><div style="text-align:center">Kotsovolos</div><div style="text-align:center">Public</div><div style="text-align:center">Plaisio</div><div style="text-align:right">Spread</div></div>`;
+  const head = `<div class="bp-row head"><div>Model</div>${LIVE_SITES.map(s=>`<div style="text-align:center">${SITE_LABEL[s]}</div>`).join("")}<div style="text-align:right">Spread</div></div>`;
   const rows = models.sort((a,b)=>{
     const va=Object.values(a.offers), vb=Object.values(b.offers);
     const sa=va.length>1?Math.max(...va)-Math.min(...va):-1, sb=vb.length>1?Math.max(...vb)-Math.min(...vb):-1;
@@ -3197,7 +3211,7 @@ function renderLBrands(){
       n.rpm?n.rpm+" rpm":null, n.energy||null ].filter(Boolean).join(" · ");
     return `<div class="bp-row">
       <div class="bp-name"><b>${esc(m.code.startsWith("U:")?short(m.name,26):(m.label||((cap(m.brand)||"")+" "+m.code).trim()))}</b><span>${esc(specLine)}</span></div>
-      ${cell("kotsovolos")}${cell("public")}${cell("plaisio")}
+      ${LIVE_SITES.map(cell).join("")}
       <div class="bp-spread">${spread}<br>${flag}</div>
     </div>`;
   }).join("");
@@ -3302,7 +3316,7 @@ function cookFilterBarHTML(all, typePool){
   const labelled=(key,labels,anyTxt)=>[["any",anyTxt]].concat(Object.keys(labels).filter(k=>present(key).includes(k)).map(k=>[k,labels[k]]));
   const show=types=>t==="any"||types.includes(t);
   const parts=[];
-  parts.push(`<span class="df-lbl">Retailer</span>`+sel("cookRetailer",F.retailer,[["any","All retailers (best price)"]].concat(["kotsovolos","public","plaisio"].map(s=>[s,SITE_LABEL[s]]))));
+  parts.push(`<span class="df-lbl">Retailer</span>`+sel("cookRetailer",F.retailer,[["any","All retailers (best price)"]].concat(LIVE_SITES.map(s=>[s,SITE_LABEL[s]]))));
   if(show(["cooker"])) parts.push(sel("cookFuel",F.fuel,labelled("fuel",COOK_FUEL_LABEL,"Any fuel")));
   if(show(["cooker","hob"])) parts.push(sel("cookHob",F.hob,labelled("hob",COOK_HOB_LABEL,"Any hob type")));
   if(show(["hood"])) parts.push(sel("cookHood",F.hood,labelled("hood",COOK_HOOD_LABEL,"Any hood type")));
@@ -3415,7 +3429,7 @@ function dishFilterBarHTML(all, typePool){
   const seg=(k,lbl)=>`<button class="${t===k?'on':''}" data-dish-type="${k}">${lbl}</button>`;
   const sel=(id,cur,opts)=>`<select id="${id}">${opts.map(([v,l])=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`).join("")}</select>`;
   const settings=[...new Set(typePool.map(p=>dishNorm(p).settings).filter(x=>x!=null))].sort((a,b)=>a-b);
-  const parts=[`<span class="df-lbl">Retailer</span>`+sel("dishRetailer",F.retailer,[["any","All retailers (best price)"]].concat(["kotsovolos","public","plaisio"].map(s=>[s,SITE_LABEL[s]])))];
+  const parts=[`<span class="df-lbl">Retailer</span>`+sel("dishRetailer",F.retailer,[["any","All retailers (best price)"]].concat(LIVE_SITES.map(s=>[s,SITE_LABEL[s]])))];
   parts.push(sel("dishSettings",F.settings,[["any","Any place settings"]].concat(settings.map(s=>[String(s),s+" place settings"]))));
   if(t==="any"||t.startsWith("dw_bi")) parts.push(sel("dishIntegration",F.integration,[["any","Fully or semi-integrated"],["fully","Fully integrated"],["semi","Semi-integrated"]]));
   parts.push(sel("dishNoise",F.noise,[["any","Any noise level"]].concat(DISH_NOISE_BANDS.map(([k,l])=>[k,l]))));
@@ -3608,7 +3622,7 @@ function renderSecBrands(D){
     host.innerHTML = `<div class="empty" style="padding:40px">No ${S.brand==="ALL"?"":cap(S.brand)+" "}${D.noun} models in this slice yet.<br><span style="font-size:12px;color:var(--ink-soft)">They'll appear once tracking includes ${MB.map(cap).join(" / ")} ${D.noun} models.</span></div>`;
     return;
   }
-  const head = `<div class="bp-row head"><div>Model</div><div style="text-align:center">Kotsovolos</div><div style="text-align:center">Public</div><div style="text-align:center">Plaisio</div><div style="text-align:right">Spread</div></div>`;
+  const head = `<div class="bp-row head"><div>Model</div>${LIVE_SITES.map(s=>`<div style="text-align:center">${SITE_LABEL[s]}</div>`).join("")}<div style="text-align:right">Spread</div></div>`;
   const rows = models.sort((a,b)=>{
     const va=Object.values(a.offers), vb=Object.values(b.offers);
     const sa=va.length>1?Math.max(...va)-Math.min(...va):-1, sb=vb.length>1?Math.max(...vb)-Math.min(...vb):-1;
@@ -3637,7 +3651,7 @@ function renderSecBrands(D){
     const specLine=[D.typeLabel[n.type]||"", D.tierLabel(n), n.energy||null].filter(Boolean).join(" · ");
     return `<div class="bp-row">
       <div class="bp-name"><b>${esc(m.code.startsWith("U:")?short(m.name,26):(m.label||((cap(m.brand)||"")+" "+m.code).trim()))}</b><span>${esc(specLine)}</span></div>
-      ${cell("kotsovolos")}${cell("public")}${cell("plaisio")}
+      ${LIVE_SITES.map(cell).join("")}
       <div class="bp-spread">${spread}<br>${flag}</div>
     </div>`;
   }).join("");
@@ -3909,6 +3923,7 @@ on("mpClose","click",closeModel);
 on("mpBackdrop","click",closeModel);
 
 function renderAll(){
+  syncLiveSites();
   // the two history-heavy pages only compute while open
   const vis=id=>{ const el=document.getElementById(id); return el && el.classList.contains("visible"); };
   if(vis("page-pindex")) safeRender("pindex",renderPriceIndex);
@@ -3966,7 +3981,7 @@ function renderFreshness(){
     if(t && (!per[s]||t>per[s])) per[s]=t;
   }
   const now=Date.now();
-  el.innerHTML=["kotsovolos","public","plaisio"].map(s=>{
+  el.innerHTML=LIVE_SITES.map(s=>{
     const t=per[s];
     if(!t) return `<span class="fr fr-bad">${SITE_LABEL[s]}: no data</span>`;
     // backend timestamps are UTC without a zone suffix — mark them as UTC
@@ -4132,14 +4147,14 @@ function renderPromoSection(prefix, list){
   } else emptyChart(prefix+"DepthChart","No promos in the current view");
 
   // promo intensity by retailer (% of SKUs on promo, within the filtered view)
-  const siteAgg={kotsovolos:{n:0,p:0},public:{n:0,p:0},plaisio:{n:0,p:0}};
+  const siteAgg=Object.fromEntries(LIVE_SITES.map(s=>[s,{n:0,p:0}]));
   priced.forEach(p=>{ const s=f.site(p); if(!(s in siteAgg)) return; siteAgg[s].n++; if(promoNow(p)) siteAgg[s].p++; });
   if(priced.length){
     makeChart(prefix+"RetailerChart","bar",{labels:["Kotsovolos","Public","Plaisio"],
-      datasets:[{data:["kotsovolos","public","plaisio"].map(s=>siteAgg[s].n?+(siteAgg[s].p/siteAgg[s].n*100).toFixed(1):0),
-        backgroundColor:["kotsovolos","public","plaisio"].map(s=>SITE_COLOR[s]),borderRadius:8,maxBarThickness:60}]},
+      datasets:[{data:LIVE_SITES.map(s=>siteAgg[s].n?+(siteAgg[s].p/siteAgg[s].n*100).toFixed(1):0),
+        backgroundColor:LIVE_SITES.map(s=>SITE_COLOR[s]),borderRadius:8,maxBarThickness:60}]},
       {plugins:{legend:{display:false}},
-       drill:i=>{ const s=["kotsovolos","public","plaisio"][i]; return {list:priced, title:"Promotions", step:{dim:"site", label:SITE_LABEL[s], test:p=>f.site(p)===s}}; }});
+       drill:i=>{ const s=LIVE_SITES[i]; return {list:priced, title:"Promotions", step:{dim:"site", label:SITE_LABEL[s], test:p=>f.site(p)===s}}; }});
   } else emptyChart(prefix+"RetailerChart","No products in view");
 
   // longest-running promos over the selected window
@@ -4706,7 +4721,7 @@ function lauFilterBarHTML(all, typePool){
   const seg=(k,lbl)=>`<button class="${F.type===k?'on':''}" data-lau-type="${k}">${lbl}</button>`;
   const brandsPresent=[...new Set(typePool.map(p=>cap(extractModel(f.name(p)).brand||"")).filter(Boolean))].sort();
   const brandChips=brandsPresent.map(b=>`<span class="fchip ${F.brands.has(b)?'on':''}" data-lau-brand="${esc(b)}">${esc(b)}</span>`).join("");
-  const retailerSel=`<select id="lauRetailer"><option value="any">All retailers (best price)</option>`+["kotsovolos","public","plaisio"].map(s=>`<option value="${s}" ${F.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("")+`</select>`;
+  const retailerSel=`<select id="lauRetailer"><option value="any">All retailers (best price)</option>`+LIVE_SITES.map(s=>`<option value="${s}" ${F.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("")+`</select>`;
   const kgOpts=_LKGL.map(([v,t])=>`<option value="${v}" ${F.kg===v?'selected':''}>${t}</option>`).join("");
   const rpmOpts=_LRPML.map(([v,t])=>`<option value="${v}" ${F.rpm===v?'selected':''}>${t}</option>`).join("");
   const loaderOpts=[["any","Any loader"],["front","Front-load"],["top","Top-load"]].map(([v,t])=>`<option value="${v}" ${F.loader===v?'selected':''}>${t}</option>`).join("");
@@ -4769,7 +4784,7 @@ function renderBenchmark(){
     const D=dashFilter;
     const subsPresent=[...new Set(state.products.map(categorize))];
     const subOpts=`<option value="any">All subcategories</option>`+SUBCAT_ORDER.filter(id=>subsPresent.includes(id)).map(id=>`<option value="${id}" ${D.sub===id?'selected':''}>${SUBCAT_LABEL[id]}</option>`).join("");
-    const retOpts=`<option value="any">All retailers (best price)</option>`+["kotsovolos","public","plaisio"].map(s=>`<option value="${s}" ${D.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("");
+    const retOpts=`<option value="any">All retailers (best price)</option>`+LIVE_SITES.map(s=>`<option value="${s}" ${D.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("");
     const widthOpts=`<option value="any">Any width</option>`+WIDTH_BANDS.map(([lo,hi,t])=>`<option value="${t}" ${D.width===t?'selected':''}>${t}</option>`).join("");
     const heightOpts=`<option value="any">Any height</option>`+HEIGHT_BANDS.map(([lo,hi,t])=>`<option value="${t}" ${D.height===t?'selected':''}>${t}</option>`).join("");
     const capOpts=`<option value="any">Any capacity</option>`+CAP_BANDS.map(([lo,hi,t])=>`<option value="${t}" ${D.cap===t?'selected':''}>${t}</option>`).join("");
@@ -4819,7 +4834,7 @@ function renderDashFilters(){
   const subOpts=`<option value="any">All subcategories</option>`+
     SUBCAT_ORDER.filter(id=>subsPresent.includes(id)).map(id=>`<option value="${id}" ${dashFilter.sub===id?'selected':''}>${SUBCAT_LABEL[id]}</option>`).join("");
   const retOpts=`<option value="any">All retailers</option>`+
-    ["kotsovolos","public","plaisio"].map(s=>`<option value="${s}" ${dashFilter.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("");
+    LIVE_SITES.map(s=>`<option value="${s}" ${dashFilter.retailer===s?'selected':''}>${SITE_LABEL[s]}</option>`).join("");
   const brandsPresent=[...new Set(state.products.map(p=>cap(extractModel(f.name(p)).brand||"")).filter(Boolean))].sort();
   const mineOn = MY_BRANDS.every(b=>dashFilter.brands.has(cap(b)));
   const mineChip = `<span class="fchip ${mineOn?'on':''}" data-dbrand="__mine">★ My brands</span>`;
@@ -5232,7 +5247,7 @@ const pfFilter = {days:90, who:"rivals", site:"any"};
 /* Plaisio shows no was-price: there a promo is the price sitting at least
    PF_DROP_MIN % under the listing's highest price of the previous 30 days
    (its regular price). A permanent cut reads as a promo for up to 30 days. */
-const PF_NO_WAS = new Set(["plaisio"]), PF_DROP_MIN = 5, PF_REF_DAYS = 30;
+const PF_NO_WAS = new Set(["plaisio","apothema"]), PF_DROP_MIN = 5, PF_REF_DAYS = 30;
 function pfListingDays(p, days){
   const rows=historyById()[String(f.id(p))]||[], noWas=PF_NO_WAS.has(f.site(p));
   // regular-price reference reaches back before the window, so start from the listing's first reading
@@ -6034,7 +6049,7 @@ const COOLING_TYPES = ["Total No Frost","No Frost","Low Frost","Static"];
 const ENERGY_COLORS={A:"#10B981",B:"#34D399",C:"#A3E635",D:"#FACC15",E:"#F59E0B",F:"#F97316",G:"#EF4444"};
 
 function renderBrands(){
-  const sites=["kotsovolos","public","plaisio"];
+  const sites=LIVE_SITES;
   // group my-brand products into models across retailers
   const all = state.products.filter(isMyBrand);
   const groups = {};
@@ -6081,7 +6096,7 @@ function renderBrands(){
     m1("MAP breaches", srpLoaded?mapBreaches:"–", srpLoaded?"retailer advertising below MAP":"activates with SRP/MAP import","sc-heat");
 
   // parity table
-  const head = `<div class="bp-row head"><div>Model</div><div style="text-align:center">Kotsovolos</div><div style="text-align:center">Public</div><div style="text-align:center">Plaisio</div><div style="text-align:right">Spread</div></div>`;
+  const head = `<div class="bp-row head"><div>Model</div>${LIVE_SITES.map(s=>`<div style="text-align:center">${SITE_LABEL[s]}</div>`).join("")}<div style="text-align:right">Spread</div></div>`;
   const rows = models.sort((a,b)=>{
     const va=Object.values(a.offers), vb=Object.values(b.offers);
     const sa=va.length>1?Math.max(...va)-Math.min(...va):-1, sb=vb.length>1?Math.max(...vb)-Math.min(...vb):-1;
@@ -6108,7 +6123,7 @@ function renderBrands(){
     if(mapBreach) flag = '<span class="bp-flag erosion">MAP breach</span> ' + flag;
     return `<div class="bp-row">
       <div class="bp-name"><b>${esc(m.code.startsWith("U:")?short(m.name,26):(m.label||((cap(m.brand)||"")+" "+m.code).trim()))}</b><span>${m.code.startsWith("U:")?"":esc(m.code)}</span></div>
-      ${cell("kotsovolos")}${cell("public")}${cell("plaisio")}
+      ${LIVE_SITES.map(cell).join("")}
       <div class="bp-spread">${spread}<br>${flag}</div>
     </div>`;
   }).join("");
@@ -6131,7 +6146,7 @@ const CONF = {
    retailer doesn't carry while it sells same-spec rivals, listings that stopped
    updating, the same model listed twice at one retailer, and how complete the
    data is. Adding / removing a listing by hand sits at the bottom. */
-const COV_SITES = ["kotsovolos","public","plaisio"];
+const COV_SITES = LIVE_SITES;
 let covState = { gapN:15, staleN:15 };
 const _ageDays = t => t ? (Date.now()-new Date(/Z$|[+-]\d\d:?\d\d$/.test(t)?t:t+"Z").getTime())/864e5 : Infinity;
 function renderProducts(){
@@ -6373,7 +6388,7 @@ function renderHistory(){
 
   const m=models.find(x=>x.key===histState.sel);
   if(!m) return clear("Pick a model on the left.");
-  const sites=["kotsovolos","public","plaisio"].filter(s=>m.sites[s]);
+  const sites=LIVE_SITES.filter(s=>m.sites[s]);
   const best=m.listings.filter(p=>f.price(p)!=null).sort((a,b)=>f.price(a)-f.price(b))[0]||m.listings[0];
   const riv=m.mine ? histRivals(dept, m, days) : null;
   document.getElementById("phHead").innerHTML=`<div><div class="ph-title">${esc(m.brand)} ${esc(m.code)}${m.mine?' <span class="ph-flag mine">yours</span>':""}</div><div class="ph-name">${esc(m.name)}</div></div>
@@ -8063,7 +8078,7 @@ async function exportDailyBrief(){
   if(state.demo){ alert("Demo data — connect the backend to export."); return; }
   if(!(state.histDays||[]).length){ alert("Price history is still loading — try again in a few seconds."); return; }
   let X; try{ X=await loadXLSX(); }catch(_){ alert("Could not load the Excel library — check the connection."); return; }
-  const SITES=["kotsovolos","public","plaisio"], L=s=>SITE_LABEL[s]||s;
+  const SITES=LIVE_SITES, L=s=>SITE_LABEL[s]||s;
   const all=allProducts().filter(p=>f.price(p)!=null);
   const brand=p=>cap(extractModel(f.name(p)).brand||"");
   const pct=(a,b)=>(a!=null&&b)?Math.round((a/b-1)*1000)/10:null;
@@ -8147,7 +8162,7 @@ async function exportDailyBrief(){
 }
 function exportMatches(){
   const matches=buildMatches(state.products);
-  const sites=["kotsovolos","public","plaisio"];
+  const sites=LIVE_SITES;
   let csv="Brand,Model,"+sites.map(s=>SITE_LABEL[s]+" RRP").join(",")+",SRP,MAP,Best vs SRP %,Was € (best offer),Discount %,"+FEATURE_MAP.map(x=>x.label).join(",")+"\n";
   for(const m of matches){
     const chips={}; featureChips(m.specs).forEach(c=>{const [k,...v]=c.split(": ");chips[k]=v.join(": ");});
@@ -8498,9 +8513,9 @@ setInterval(loadAll, 120000); /* refresh every 2 min */
 (function(){
 const GZ={};                                  // per-prefix state
 const NOUN={cooling:"fridge",laundry:"washing machine",cooking:"oven or hob",dishwashing:"dishwasher"};
-const SITES=["kotsovolos","plaisio","public"];
-const SCOL={kotsovolos:"#E8473F",plaisio:"#3F7FE0",public:"#F08A2C"};
-const SABBR={kotsovolos:"KOT",plaisio:"PLA",public:"PUB"};
+const SITES=LIVE_SITES;
+const SCOL={kotsovolos:"#E8473F",plaisio:"#3F7FE0",public:"#F08A2C",praktiker:"#3BB273",apothema:"#A66BD6"};
+const SABBR={kotsovolos:"KOT",plaisio:"PLA",public:"PUB",praktiker:"PRA",apothema:"APO"};
 const BCOL={SMEG:"#2A2A2A",HISENSE:"#00A3A0",WHIRLPOOL:"#D9A400",LG:"#A50034",BOSCH:"#D51F2B",LIEBHERR:"#5B6770",SAMSUNG:"#1428A0",MIDEA:"#0089CF",
   MORRIS:"#6B4FBB",MIELE:"#8C0014",BEKO:"#0066B3",INDESIT:"#4A4A4A",SIEMENS:"#009999",AEG:"#C8102E",ELECTROLUX:"#041E42",HOTPOINT:"#1D1D1B",
   PITSOS:"#E2001A",CANDY:"#E4002B",HAIER:"#005AAA",GORENJE:"#3C3C3C",NEFF:"#C8102E",TEKA:"#E30613",DELONGHI:"#00205B",ESKIMO:"#1C75BC",
@@ -8526,7 +8541,7 @@ function digest(dept, list){
   const B=new Map();
   for(const p of rows){
     const b=brandOfP(p); if(!b) continue;
-    let o=B.get(b); if(!o){ o={b,n:0,prices:[],promo:0,sites:{kotsovolos:0,plaisio:0,public:0},mine:false}; B.set(b,o); }
+    let o=B.get(b); if(!o){ o={b,n:0,prices:[],promo:0,sites:Object.fromEntries(LIVE_SITES.map(s=>[s,0])),mine:false}; B.set(b,o); }
     const v=f.price(p), old=f.oldPrice(p), s=normSite(f.site(p));
     o.n++; o.prices.push(v); if(old && old>v) o.promo++; if(o.sites[s]!=null) o.sites[s]++; if(isMyBrand(p)) o.mine=true;
   }
@@ -8534,7 +8549,7 @@ function digest(dept, list){
   let brands=all.slice(0,11); all.filter(o=>o.mine && !brands.includes(o)).forEach(o=>brands.push(o));
   brands=brands.slice(0,14).map(o=>({...o,med:q(o.prices,.5),promoPct:pct(o.promo,o.n)}));
   const mine=rows.filter(isMyBrand), minePrices=mine.map(f.price);
-  const siteTot={kotsovolos:0,plaisio:0,public:0}, mineSite={kotsovolos:0,plaisio:0,public:0}, rivalPromo={kotsovolos:0,plaisio:0,public:0};
+  const z0=()=>Object.fromEntries(LIVE_SITES.map(s=>[s,0])), siteTot=z0(), mineSite=z0(), rivalPromo=z0();
   rows.forEach(p=>{ const s=normSite(f.site(p)); if(siteTot[s]==null) return; siteTot[s]++;
     if(isMyBrand(p)) mineSite[s]++; else { const old=f.oldPrice(p); if(old && old>f.price(p)) rivalPromo[s]++; } });
   const band=(n,arr)=>{ const w=max/n, h=new Array(n).fill(0); arr.forEach(v=>h[Math.min(n-1,Math.floor(v/w))]++); return h; };
@@ -9028,7 +9043,7 @@ function renderLadder(){
     <label for="ladType">Type</label><select id="ladType">${opt("any","All types",LAD.type==="any")}${allTypes.map(t=>opt(t,ladTypeLabel(t),t===LAD.type)).join("")}</select>
     <label for="ladTech">Technology</label><select id="ladTech" class="lad-tech-sel">${opt("any","Any technology",LAD.tech==="any")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.tech)).join("")}</select>
     <label for="ladHl">Highlight</label><select id="ladHl" class="lad-tech-sel">${opt("none","Nothing",LAD.hl==="none")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.hl)).join("")}</select>
-    <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${["kotsovolos","plaisio","public"].map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
+    <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${LIVE_SITES.map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
     ${LAD.compare.length<5&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
@@ -9119,7 +9134,7 @@ function ladEdge(host, cols, chosen){
     return `<path d="${d}" style="color:${cols[i]};stroke:${cols[i]}"/>`; }).join("");
 }
 /* ---------- price map: price across, a spec down, real photos as markers ---------- */
-const LAD_SITE_COL={kotsovolos:"#E8473F",plaisio:"#3F7FE0",public:"#F08A2C"};
+const LAD_SITE_COL={kotsovolos:"#E8473F",plaisio:"#3F7FE0",public:"#F08A2C",praktiker:"#3BB273",apothema:"#A66BD6"};
 function ladEnergy(p){ try{ const n= state.dept==="laundry"?laundryNorm(p) : state.dept==="cooking"?cookingNorm(p) : state.dept==="dishwashing"?dishNorm(p) : normalize(p); return n&&n.energy? String(n.energy) : null; }catch(_){ return null; } }
 /* depth in cm: the shops write sizes in different orders (Kotsovolos H x W x D,
    Public W x D x H, sometimes in mm); borrow from the same model at another shop */
@@ -9199,7 +9214,7 @@ function ladMapHTML(rows, chosen, col, host){
     const e=ladEnergy(r.p); return e?{t:e, bg:L_EC[e[0]]||"#94A3B8"}:null; };
   const colourOf=r=> LAD.mapCol==="shop" ? (LAD_SITE_COL[normSite(f.site(r.p))]||"#888") : LAD.mapCol==="energy" ? (L_EC[(ladEnergy(r.p)||"?")[0]]||"#94A3B8") : col(r.b);
   const keyOf=r=> LAD.mapCol==="shop" ? normSite(f.site(r.p)) : LAD.mapCol==="energy" ? ((ladEnergy(r.p)||"?")[0]) : r.b;
-  const legendKeys= LAD.mapCol==="shop" ? ["kotsovolos","plaisio","public"] : LAD.mapCol==="energy" ? ["A","B","C","D","E","F","G"] : chosen;
+  const legendKeys= LAD.mapCol==="shop" ? LIVE_SITES : LAD.mapCol==="energy" ? ["A","B","C","D","E","F","G"] : chosen;
   const legName=k=> LAD.mapCol==="shop" ? SITE_LABEL[k] : LAD.mapCol==="energy" ? "Class "+k : k;
   const legCol=k=> LAD.mapCol==="shop" ? LAD_SITE_COL[k] : LAD.mapCol==="energy" ? L_EC[k] : col(k);
   const vis=rows.filter(r=>!LAD.hidden.has(keyOf(r)));
@@ -9516,7 +9531,7 @@ function ladBind(host){
    ========================================================= */
 const VS={dept:null, a:null, b:null};
 const vsEur=v=>v==null?"–":"€"+Math.round(v).toLocaleString("el-GR");
-const vsShops=["kotsovolos","plaisio","public"];
+const vsShops=LIVE_SITES;
 function vsFind(id){ return id==null?null:allProducts().find(p=>String(f.id(p))===String(id))||null; }
 function vsOffers(p){ let sib=[]; try{ sib=sameModelOthers(p); }catch(_){} const m=[p,...sib].filter(q=>f.price(q)!=null); const by={};
   m.forEach(q=>{ const s=normSite(f.site(q)); if(by[s]==null||f.price(q)<by[s]) by[s]=f.price(q); }); return by; }
