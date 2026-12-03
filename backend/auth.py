@@ -331,7 +331,7 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         u.role, u.status = "admin", "approved"
         db.commit()
     if u.status == "pending":
-        raise HTTPException(403, "Your request is waiting for approval.")
+        raise HTTPException(403, "Your request is still being reviewed. You'll get an email when your access is ready.")
     if u.status in ("denied", "disabled"):
         raise HTTPException(403, "This account is not active. Contact the Pricedge owner.")
     if not _licence_ok(u):
