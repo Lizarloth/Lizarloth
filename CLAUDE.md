@@ -54,6 +54,12 @@ reduced-motion.
   2 Dec 2026: 2,550 of 3,052 Public listings captured, 327 new; the other ~500 were last
   seen 10-11 Nov and are probably no longer sold at Public. The daily run still sends
   one request to Public per run and stops on 403, so it resumes by itself if the block lifts.
+- Shops 4 and 5 (3 Dec 2026, build S71): Praktiker is read by the daily run
+  (`scraper/praktiker_plp.py`: white-goods listing pages only, 4 s apart; robots.txt
+  allows them, terms only forbid republishing). Apothema refuses scripts ("Επαλήθευση"
+  page), so it comes only through the "Send to Pricedge" button (v4) and is listed in
+  `BROWSER_ONLY_SITES` in `local_runner.py`: never add it to an automated pass.
+  The dashboard's `LIVE_SITES` lists only shops that have data.
 - BestPrice: its MCP terms forbid automated price monitoring without written
   permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance

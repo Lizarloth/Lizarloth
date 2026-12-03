@@ -48,7 +48,7 @@ a{color:var(--teal)}
       <li>Click <b>Send to Pricedge</b> in your bookmarks bar. This page opens and saves what was on your screen.</li>
       <li>A product page works too: it saves that model's price plus its full spec table and features (technologies), which category pages don't show.</li>
     </ol>
-    <p class="sub" style="margin:8px 0 0">You must be signed in to pricedge.com in this browser (the access key the dashboard asked for).</p>
+    <p class="sub" style="margin:8px 0 0">You must be signed in to pricedge.com in this browser.</p>
   </div>
 </main>
 <script>
@@ -59,6 +59,8 @@ document.getElementById("bm").addEventListener("click",e=>{e.preventDefault();al
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const eur=v=>v==null?"–":"€"+Number(v).toLocaleString("el-GR",{minimumFractionDigits:v%1?2:0,maximumFractionDigits:2});
 function key(){ try{ const v=localStorage.getItem("pricedge_apiKey"); return v?JSON.parse(v):""; }catch(_){ return ""; } }
+function token(){ try{ const v=JSON.parse(localStorage.getItem("pricedge_session")||"null"); return v&&v.token||""; }catch(_){ return ""; } }
+function authH(){ const h={}; const t=token(), k=key(); if(t) h.Authorization="Bearer "+t; if(k) h["X-API-Key"]=k; return h; }
 async function run(){
   if(!location.hash || location.hash.length<5) return;
   const out=document.getElementById("result");
@@ -71,11 +73,11 @@ async function run(){
   const title=String(data.title||"").replace(/\s*\|\s*(Public|apothema\.gr).*$/i,"");
   out.innerHTML=`<div class="card"><div class="row"><div><span>Read from ${esc(SHOP)}</span><div class="big">${items.length}</div></div><div><span>Page</span><b>${esc(title)}</b></div><div id="st"><span>Status</span><b>Saving…</b></div></div></div>
     <div class="card scroll"><table><tr><th>Product</th><th>Stock</th><th class="n">Price</th></tr>${items.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.avail||"–")}</td><td class="n">${eur(i.price)}${i.rrp&&i.rrp>i.price?` <span class="sub" style="text-decoration:line-through">${eur(i.rrp)}</span>`:""}</td></tr>`).join("")}</table></div>`;
-  const k=key(), st=document.getElementById("st");
-  if(!k){ st.innerHTML='<span>Status</span><b class="warn">Not saved: open <a href="/">pricedge.com</a> in this browser and enter your access key once, then click the button again.</b>'; return; }
+  const k=key()||token(), st=document.getElementById("st");
+  if(!k){ st.innerHTML='<span>Status</span><b class="warn">Not saved: sign in at <a href="/">pricedge.com</a> in this browser, then click the button again.</b>'; return; }
   try{
-    const r=await fetch(API+"/api/capture/"+site,{method:"POST",headers:{"Content-Type":"application/json","X-API-Key":k},body:JSON.stringify({page:data.page||"",title:data.title||"",crumb:data.crumb||"",items})});
-    if(r.status===401){ st.innerHTML='<span>Status</span><b class="warn">Not saved: the access key in this browser is wrong. Open <a href="/">pricedge.com</a> and enter it again.</b>'; return; }
+    const r=await fetch(API+"/api/capture/"+site,{method:"POST",headers:{"Content-Type":"application/json",...authH()},body:JSON.stringify({page:data.page||"",title:data.title||"",crumb:data.crumb||"",items})});
+    if(r.status===401||r.status===403){ st.innerHTML='<span>Status</span><b class="warn">Not saved: you are signed out or your access is not active. Sign in at <a href="/">pricedge.com</a> and click the button again.</b>'; return; }
     if(!r.ok) throw new Error("HTTP "+r.status);
     const j=await r.json();
     st.innerHTML=`<span>Status</span><b class="ok">✓ ${j.saved} prices saved</b>${j.new_products?` · ${j.new_products} new listings`:""}${j.unknown_category?` · ${j.unknown_category} skipped (unknown category)`:""}`;
