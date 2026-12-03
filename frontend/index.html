@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S71</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S72</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -1927,6 +1927,18 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <h2 class="page-title" id="ladTitle">Assortment ladder</h2>
     <p class="page-sub">Every model of a brand, cheapest to dearest, with its key specs. Add up to three brands to see where their ranges overlap and where each one sits alone.</p>
     <div id="ladder"></div>
+  </section>
+
+  <section class="page" id="page-access">
+    <h2 class="page-title">Access</h2>
+    <p class="page-sub">Requests and licences. Approve people with an end date; disable, reset or sign out anyone at any time.</p>
+    <div id="accessHost"></div>
+  </section>
+
+  <section class="page" id="page-insights">
+    <h2 class="page-title">Insights</h2>
+    <p class="page-sub">How Pricedge is used. Brands, models and searches are totals across all users, never per person.</p>
+    <div id="insightsHost"></div>
   </section>
 
   <section class="page" id="page-vs">
@@ -2709,17 +2721,9 @@ let _promptedKey = false;
 function apiKeyHeaders(){ const k = store.get("apiKey",""); return k ? {"X-API-Key": k} : {}; }
 async function api(path, opts){
   const o = opts ? {...opts} : {};
-  o.headers = {...(o.headers||{}), ...apiKeyHeaders()};
-  let r = await fetch(API+path, o);
-  if(r.status===401 && !_promptedKey){
-    _promptedKey = true;
-    const k = prompt("This Pricedge backend requires an API key. Paste it to continue:");
-    if(k && k.trim()){
-      store.set("apiKey", k.trim());
-      o.headers["X-API-Key"] = k.trim();
-      r = await fetch(API+path, o);
-    }
-  }
+  o.headers = {...(o.headers||{}), ...authHeaders()};     // signed-in person, or the owner's access key
+  const r = await fetch(API+path, o);
+  if((r.status===401 || r.status===403) && !_promptedKey){ _promptedKey = true; authLost(r.status); }
   if(!r.ok) throw new Error(r.status);
   return r.json();
 }
@@ -2805,6 +2809,7 @@ async function loadAll(){
     loadMatches();
     return;
   }catch(e){
+    if(/^40[13]$/.test(e.message)) return;      // signed out or access ended: the sign-in screen is showing
     state = {...state, ...structuredClone(DEMO), demo:true};
     document.getElementById("apiBanner").classList.add("show");
   }
@@ -2875,6 +2880,7 @@ async function _loadAll_old(){
     if(state.products.length===0){ /* keep real (empty) data, no demo */ }
     document.getElementById("apiBanner").classList.remove("show");
   }catch(e){
+    if(/^40[13]$/.test(e.message)) return;      // signed out or access ended: the sign-in screen is showing
     state = {...state, ...structuredClone(DEMO), demo:true};
     document.getElementById("apiBanner").classList.add("show");
   }
@@ -2927,7 +2933,7 @@ const ROUTE_DEPTS = ["cooling","laundry","cooking","dishwashing"];
 // pages merged into others (Nov 2026): Compare -> Benchmark, My SKUs -> Price index, Segments -> Segments & gaps
 const RETIRED_TABS = {compare:"benchmark", mysku:"pindex", segments:"gaps"};
 /* pages that are the same in every department: one address ("#about"), no department switch shown */
-const GLOBAL_TABS = new Set(["about"]);
+const GLOBAL_TABS = new Set(["about","access","insights"]);
 let _routing = false;
 function syncRoute(replace){
   if(_routing) return;
@@ -7209,7 +7215,7 @@ function energyOfP(p){ return (p.__norm || (p.__norm=normalize(p))).energy; }
 ========================================================= */
 /* run data load immediately so no wiring error below can ever blank the app */
 applyRoute();
-loadAll();
+// start-up: authStart() (sign-in gate, at the end of the page) calls loadAll()
 /* null-safe event binding: a missing element can never halt the script */
 function on(id, ev, fn){ const el=document.getElementById(id); if(el) el.addEventListener(ev, fn); }
 
@@ -7868,7 +7874,7 @@ async function removeProduct(id){
 async function doExport(kind){
   if(state.demo){ alert("Demo data — connect the backend to export."); return; }
   try{
-    const r = await fetch(API+"/api/export/"+kind, {headers: apiKeyHeaders()});
+    const r = await fetch(API+"/api/export/"+kind, {headers: authHeaders()});
     if(!r.ok) throw new Error(r.status);
     const blob = await r.blob();
     const a = document.createElement("a");
@@ -8068,6 +8074,7 @@ async function exportSpecMatch(){
   X.utils.book_append_sheet(wb, sheet(summary,[12,22,11,30,14,48,12,11,12,34,11,13,11,14]), "Summary");
   X.utils.book_append_sheet(wb, sheet(pairs,[12,22,11,30,14,48,12,11,12,30,14,48,12,11,12,8,12,12]), "Same specs");
   X.utils.book_append_sheet(wb, sheet(notes,[110]), "Notes");
+  addLicenceSheet(X, wb);
   X.writeFile(wb, "my_models_vs_competition_same_specs.xlsx");
 }
 /* ---- Daily brief — one workbook for the morning: your models across the
@@ -8158,6 +8165,7 @@ async function exportDailyBrief(){
   add("New listings (7 d)", launches, [12,13,11,30,11,10,11,40]);
   add("Rivals on promo", promo, [12,11,30,11,10,10,10,14,40]);
   add("Notes", notes, [120]);
+  addLicenceSheet(X, wb);
   X.writeFile(wb, `pricedge_daily_brief_${today}.xlsx`);
 }
 function exportMatches(){
@@ -9865,6 +9873,7 @@ function renderVs(){
     ${techRows?`<div class="vt-sec">Extra capabilities</div>${techRows}`:""}</div></div>`;
 
   host.innerHTML=pick+hero+table;
+  if(typeof trackCompare==="function") trackCompare(Ps);
   vsBind(host, L);
   requestAnimationFrame(()=>{ vsDrawLines(host); vsPlacePins(host); });
   host.querySelectorAll(".vp-plate img").forEach(im=>im.addEventListener("load",()=>{ vsDrawLines(host); vsPlacePins(host); },{once:true}));
@@ -9899,6 +9908,368 @@ function vsBind(host, L){
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-vs-open]"); if(!b) return;
   const p=vsFind(b.dataset.vsOpen); if(!p) return; VS.ids=[String(f.id(p))]; VS.rep=null; VS.dept=deptOf(p); vsSave(deptOf(p),VS.ids);
   document.getElementById("mpClose")?.click(); location.hash="#"+deptOf(p)+"/vs"; });
+</script>
+
+<style id="auth-css">
+/* ============ sign-in gate, account menu, admin pages ============ */
+.gate{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px 16px;overflow:auto;
+  background:radial-gradient(60% 50% at 30% 20%,rgba(45,212,191,.14),transparent 70%),radial-gradient(50% 45% at 80% 85%,rgba(251,146,60,.10),transparent 70%),#06090A;color:#ECF4F2}
+.gate[hidden]{display:none}
+.gate-card{width:100%;max-width:420px;background:rgba(16,24,24,.92);border:1px solid rgba(255,255,255,.09);border-radius:22px;padding:28px 24px;box-shadow:0 30px 80px -30px rgba(0,0,0,.7)}
+.gate-logo{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.gate-logo i{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:#1A6B63;color:#fff;font:800 20px 'Bricolage Grotesque',sans-serif;font-style:normal}
+.gate-logo b{font:800 22px 'Bricolage Grotesque',sans-serif;letter-spacing:-.01em}
+.gate-logo b span{color:#5EE0CF}
+.gate h2{font:700 20px 'Bricolage Grotesque',sans-serif;margin:0 0 4px}
+.gate p.s{color:#A9B8B4;font-size:13.5px;margin:0 0 18px;line-height:1.45}
+.gate label{display:block;font:600 12px 'Hanken Grotesk',sans-serif;color:#A9B8B4;margin:12px 0 5px}
+.gate input[type=email],.gate input[type=password],.gate input[type=text]{width:100%;height:42px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#ECF4F2;padding:0 12px;font:500 15px 'Hanken Grotesk',sans-serif}
+.gate input:focus{outline:2px solid #5EE0CF;outline-offset:1px}
+.gate .btn{width:100%;height:44px;margin-top:18px;border:0;border-radius:12px;background:#5EE0CF;color:#05201C;font:700 15px 'Hanken Grotesk',sans-serif;cursor:pointer}
+.gate .btn[disabled]{opacity:.6;cursor:wait}
+.gate .lnk{background:none;border:0;color:#5EE0CF;font:600 13px 'Hanken Grotesk',sans-serif;cursor:pointer;padding:0}
+.gate .row{display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap}
+.gate .err{margin-top:12px;padding:9px 12px;border-radius:10px;background:rgba(240,90,70,.12);color:#F7A193;font-size:13.5px}
+.gate .ok{margin-top:12px;padding:12px;border-radius:10px;background:rgba(94,224,207,.1);color:#B8F1E9;font-size:14px;line-height:1.45}
+.gate .consent{display:flex;gap:9px;align-items:flex-start;margin-top:14px;font-size:13px;color:#C9D6D2;line-height:1.4}
+.gate .consent input{margin-top:3px;width:16px;height:16px;flex:none}
+.gate .note{margin-top:14px;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);font-size:12.5px;color:#A9B8B4;line-height:1.5}
+.gate .note b{color:#ECF4F2}
+.gate .foot{margin-top:18px;text-align:center;font-size:11.5px;color:#6F807B}
+.gate-doc{max-width:640px;text-align:left}
+.gate-doc h3{font:700 15px 'Bricolage Grotesque',sans-serif;margin:16px 0 6px}
+.gate-doc p,.gate-doc li{font-size:13.5px;color:#C9D6D2;line-height:1.55}
+.gate-doc ul{padding-left:18px;margin:6px 0}
+.avatar{cursor:pointer;user-select:none}
+.acct{position:fixed;z-index:900;right:16px;top:62px;width:290px;border-radius:16px;border:1px solid var(--line);background:var(--frost);box-shadow:var(--shadow);padding:14px;font-size:13.5px}
+[data-theme="dark"] .acct{background:#101818;border-color:rgba(255,255,255,.1)}
+.acct[hidden]{display:none}
+.acct .who b{display:block;font:700 15px 'Bricolage Grotesque',sans-serif}
+.acct .who span{color:var(--ink-soft);font-size:12.5px}
+.acct .lic{margin:10px 0;padding:8px 10px;border-radius:10px;background:var(--soft-bg);font-size:12.5px}
+.acct button{display:block;width:100%;text-align:left;padding:9px 10px;border:0;border-radius:9px;background:none;color:var(--ink);font:600 13.5px 'Hanken Grotesk',sans-serif;cursor:pointer}
+.acct button:hover{background:var(--soft-bg)}
+.acct hr{border:0;border-top:1px solid var(--line);margin:8px 0}
+.amodal{position:fixed;inset:0;z-index:9500;display:grid;place-items:center;background:rgba(0,0,0,.45);padding:16px}
+.amodal[hidden]{display:none}
+.amodal .box{width:100%;max-width:520px;max-height:85vh;overflow:auto;border-radius:18px;background:var(--frost);border:1px solid var(--line);padding:20px;box-shadow:var(--shadow)}
+[data-theme="dark"] .amodal .box{background:#101818}
+.amodal h3{font:700 18px 'Bricolage Grotesque',sans-serif;margin:0 0 10px}
+.amodal input{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--soft-bg);color:var(--ink);padding:0 10px;font:500 14px 'Hanken Grotesk',sans-serif;margin:4px 0 10px}
+.amodal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.abtn{height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink);font:600 13px 'Hanken Grotesk',sans-serif;cursor:pointer;white-space:nowrap}
+.abtn.pri{background:var(--mint);color:#06210F;border-color:transparent}
+.abtn.warn{color:#E5484D}
+.abtn.sm{height:30px;padding:0 10px;font-size:12px}
+.adm-sec{margin:18px 0 8px;font:700 11px 'JetBrains Mono',monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-faint)}
+.adm-card{border:1px solid var(--line);border-radius:16px;background:var(--frost);overflow:auto}
+[data-theme="dark"] .adm-card{background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border-color:rgba(255,255,255,.08)}
+.adm-t{width:100%;border-collapse:collapse;font-size:13px;min-width:880px}
+.adm-t th{text-align:left;font:600 11px 'Hanken Grotesk',sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-soft);padding:10px 12px;border-bottom:1px solid var(--line)}
+.adm-t td{padding:10px 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent);vertical-align:top}
+.adm-t td small{display:block;color:var(--ink-soft)}
+.adm-t input[type=date]{height:30px;border-radius:8px;border:1px solid var(--line);background:var(--soft-bg);color:var(--ink);padding:0 6px;font:500 12.5px 'Hanken Grotesk',sans-serif}
+.adm-tag{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px 'Hanken Grotesk',sans-serif;background:var(--soft-bg)}
+.adm-tag.pending{background:color-mix(in srgb,#F0A060 22%,transparent);color:#C96A16}
+.adm-tag.approved{background:color-mix(in srgb,var(--mint) 22%,transparent);color:var(--mint)}
+.adm-tag.disabled,.adm-tag.denied{background:color-mix(in srgb,#E5484D 18%,transparent);color:#E5484D}
+.adm-alert{display:inline-block;margin:2px 4px 0 0;padding:2px 7px;border-radius:7px;font-size:11.5px;background:color-mix(in srgb,#F0A060 18%,transparent);color:#C96A16}
+.adm-empty{padding:22px;color:var(--ink-soft);text-align:center}
+.ins-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ins-kpi{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--frost)}
+.ins-kpi b{display:block;font:800 30px 'Bricolage Grotesque',sans-serif}
+.ins-kpi span{color:var(--ink-soft);font-size:12.5px}
+.ins-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ins-list{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--frost);min-width:0}
+.ins-list h4{margin:0 0 8px;font:700 14px 'Bricolage Grotesque',sans-serif}
+.ins-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:4px 0;font-size:13px}
+.ins-row .bar{grid-column:1/-1;height:4px;border-radius:4px;background:var(--soft-bg);overflow:hidden}
+.ins-row .bar i{display:block;height:100%;background:var(--mint)}
+.ins-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-btn{position:fixed;right:18px;bottom:18px;z-index:800;height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--frost);color:var(--ink);font:600 13px 'Hanken Grotesk',sans-serif;cursor:pointer;box-shadow:var(--shadow)}
+.fb-btn[hidden]{display:none}
+.fb-votes{display:flex;gap:8px;margin:6px 0 12px}
+.fb-votes button{flex:1;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--soft-bg);color:var(--ink);font-size:18px;cursor:pointer}
+.fb-votes button.on{border-color:var(--mint);background:color-mix(in srgb,var(--mint) 18%,transparent)}
+.amodal textarea{width:100%;min-height:90px;border-radius:10px;border:1px solid var(--line);background:var(--soft-bg);color:var(--ink);padding:10px;font:500 14px 'Hanken Grotesk',sans-serif}
+@media(max-width:760px){.ins-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.ins-grid{grid-template-columns:1fr}.fb-btn{bottom:12px;right:12px}}
+</style>
+
+<div class="gate" id="gate" hidden>
+  <div class="gate-card" id="gateCard"></div>
+</div>
+<div class="acct" id="acctMenu" hidden></div>
+<div class="amodal" id="amodal" hidden><div class="box" id="amodalBox"></div></div>
+<button class="fb-btn" id="fbBtn" hidden>💬 Feedback</button>
+
+<script id="auth-js">
+/* =========================================================
+   LICENSED ACCESS: the sign-in gate, account menu, Access and Insights pages,
+   usage counting and feedback. The server (backend/auth.py) decides who may
+   read data; this only shows the right screen.
+   ========================================================= */
+const AUTH={user:null, cfg:null};
+const PRIVACY_HTML=`<h3>Privacy notice</h3>
+<p>Pricedge is a private price-intelligence tool run by Stefanos Pappas. Access is free for approved users; in return we learn how the tool is used, so we can improve it.</p>
+<ul>
+<li><b>Your account:</b> email, name, company and your password (stored only in scrambled form). We use them to run your account.</li>
+<li><b>Security:</b> when you sign in and from which device type (e.g. "Chrome on Windows") and the first part of your network address. Up to 2 devices can be signed in at once.</li>
+<li><b>Usage:</b> which pages you open and which exports you download, counted per month.</li>
+<li><b>Market interest, as totals only:</b> which brands, models and searches are looked at, added up across all users. These totals never record who looked.</li>
+<li><b>Feedback</b> you choose to send.</li>
+</ul>
+<p>We keep these records for 12 months. We never sell or share your data. You can ask for your account and data to be deleted at any time by contacting the Pricedge owner.</p>`;
+const TERMS_HTML=`<h3>Licence terms</h3>
+<ul>
+<li>Your access is personal. Don't share your login or let others use your account.</li>
+<li>Use Pricedge for your own work. Don't resell, publish or redistribute its data or exports.</li>
+<li>Access lasts until the end date on your licence and can be withdrawn at any time.</li>
+<li>Prices and specs are collected from public retailer pages and may contain errors; check before acting on them.</li>
+<li>Retailer and brand names and images belong to their owners.</li>
+</ul>`;
+
+function authToken(){ const s=store.get("session",null); return s&&s.token||""; }
+function authHeaders(){ const h={}; const t=authToken(); if(t) h.Authorization="Bearer "+t; const k=store.get("apiKey",""); if(k) h["X-API-Key"]=k; return h; }
+function authDevice(){ let d=store.get("device",""); if(!d||d.length<16){ d=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join(""); store.set("device",d); } return d; }
+function authIsAdmin(){ return (AUTH.user&&AUTH.user.role==="admin") || (!authToken() && !!store.get("apiKey","")); }
+async function authCall(path, body, method){
+  const r=await fetch(API+path,{method:method||(body?"POST":"GET"),headers:{"Content-Type":"application/json",...authHeaders()},body:body?JSON.stringify(body):undefined});
+  let j=null; try{ j=await r.json(); }catch(_){}
+  if(!r.ok){ const e=new Error((j&&j.detail)||("HTTP "+r.status)); e.status=r.status; throw e; }
+  return j;
+}
+
+/* ---- the gate ---- */
+function gateShow(view, msg){
+  try{ cancelAnimationFrame(BOOT.raf); document.getElementById("bootLoader")?.classList.add("hide"); }catch(_){}
+  document.getElementById("gate").hidden=false; document.body.style.overflow="hidden";
+  gateRender(view||"signin", msg);
+}
+function gateHide(){ document.getElementById("gate").hidden=true; document.body.style.overflow=""; }
+function gateRender(view, msg){
+  const c=document.getElementById("gateCard"), logo=`<div class="gate-logo"><i>P</i><b>Price<span>dge</span></b></div>`;
+  const err=msg?`<div class="err">${esc(msg)}</div>`:"";
+  if(view==="signin"){
+    c.innerHTML=`${logo}<h2>Sign in</h2><p class="s">Price intelligence for licensed users.</p>
+      <form id="gSign"><label for="gEmail">Email</label><input id="gEmail" type="email" autocomplete="username" required>
+      <label for="gPw">Password</label><input id="gPw" type="password" autocomplete="current-password" required>
+      <div id="gCodeWrap" hidden><label for="gCode">Code from your email</label><input id="gCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
+      ${err}<button class="btn" id="gGo">Sign in</button></form>
+      <div class="row"><button class="lnk" data-g="request">Request access</button><button class="lnk" data-g="key">Owner: use access key</button></div>
+      <div class="foot">Forgot your password? Ask the Pricedge owner to reset it.</div>`;
+    const f=c.querySelector("#gSign");
+    f.addEventListener("submit",async e=>{ e.preventDefault(); const b=c.querySelector("#gGo"); b.disabled=true;
+      const code=c.querySelector("#gCode").value.trim();
+      try{
+        const j=await authCall("/api/auth/login",{email:c.querySelector("#gEmail").value,password:c.querySelector("#gPw").value,device_id:authDevice(),code});
+        if(j.need_code){ c.querySelector("#gCodeWrap").hidden=false; b.textContent="Confirm code"; b.disabled=false;
+          c.querySelector(".err")?.remove(); f.insertAdjacentHTML("beforeend",`<div class="ok">This device is new for your account, so we emailed you a 6-digit code (valid ${j.minutes} minutes).</div>`);
+          c.querySelector("#gCode").focus(); return; }
+        store.set("session",{token:j.token}); AUTH.user=j.user; gateHide(); authAfterSignIn();
+      }catch(e2){ b.disabled=false; c.querySelector(".err")?.remove(); b.insertAdjacentHTML("beforebegin",`<div class="err">${esc(e2.message)}</div>`); }
+    });
+    setTimeout(()=>c.querySelector("#gEmail")?.focus(),50);
+  } else if(view==="request"){
+    c.innerHTML=`${logo}<h2>Request access</h2><p class="s">Tell us who you are. Nothing opens until the owner approves your request.</p>
+      <form id="gReq"><label for="rName">Name</label><input id="rName" type="text" autocomplete="name" required>
+      <label for="rCo">Company</label><input id="rCo" type="text" autocomplete="organization">
+      <label for="rEmail">Work email</label><input id="rEmail" type="email" autocomplete="email" required>
+      <label for="rPw">Choose a password (8+ characters)</label><input id="rPw" type="password" autocomplete="new-password" minlength="8" required>
+      <div class="note"><b>Free access, fair exchange.</b> Pricedge is free for approved users. In return we look at how the tool is used: which pages and features, and which brands and models are viewed most, <b>only as totals across all users, never per person</b>. For security we keep your sign-in dates and devices (up to 2). We never sell or share your data.</div>
+      <label class="consent"><input id="rOk" type="checkbox" required><span>I accept the <button type="button" class="lnk" data-g="doc">privacy notice and licence terms</button>.</span></label>
+      ${err}<button class="btn" id="rGo">Request access</button></form>
+      <div class="row"><button class="lnk" data-g="signin">I already have an account</button></div>`;
+    c.querySelector("#gReq").addEventListener("submit",async e=>{ e.preventDefault(); const b=c.querySelector("#rGo"); b.disabled=true;
+      try{ const j=await authCall("/api/auth/request",{name:c.querySelector("#rName").value,company:c.querySelector("#rCo").value,email:c.querySelector("#rEmail").value,password:c.querySelector("#rPw").value,consent:c.querySelector("#rOk").checked});
+        gateRender(j.status==="approved"?"signin":"sent", j.status==="approved"?"You're the owner: sign in with the password you just chose.":"");
+      }catch(e2){ b.disabled=false; c.querySelector(".err")?.remove(); b.insertAdjacentHTML("beforebegin",`<div class="err">${esc(e2.message)}</div>`); }
+    });
+  } else if(view==="sent"){
+    c.innerHTML=`${logo}<h2>Request sent</h2><div class="ok">Thanks. The owner will review your request. Once it's approved you can sign in here with your email and the password you chose${AUTH.cfg&&AUTH.cfg.email_enabled?", and you'll get an email":""}.</div>
+      <div class="row"><button class="lnk" data-g="signin">Back to sign in</button></div>`;
+  } else if(view==="doc"){
+    c.innerHTML=`${logo}<div class="gate-doc">${PRIVACY_HTML}${TERMS_HTML}</div><div class="row"><button class="lnk" data-g="request">Back</button></div>`;
+    c.parentNode.scrollTop=0;
+  } else if(view==="key"){
+    c.innerHTML=`${logo}<h2>Owner access key</h2><p class="s">For the owner's own devices and tools.</p>
+      <form id="gKey"><label for="kVal">Access key</label><input id="kVal" type="password" autocomplete="off" required>${err}<button class="btn">Continue</button></form>
+      <div class="row"><button class="lnk" data-g="signin">Back to sign in</button></div>`;
+    c.querySelector("#gKey").addEventListener("submit",e=>{ e.preventDefault(); store.set("apiKey",c.querySelector("#kVal").value.trim()); location.reload(); });
+  }
+  c.querySelectorAll("[data-g]").forEach(b=>b.addEventListener("click",ev=>{ ev.preventDefault();
+    if(b.dataset.g==="doc"){ const keep={n:c.querySelector("#rName")?.value,co:c.querySelector("#rCo")?.value,e:c.querySelector("#rEmail")?.value}; AUTH._req=keep; }
+    gateRender(b.dataset.g);
+    if(b.dataset.g==="request" && AUTH._req){ const k=AUTH._req; c.querySelector("#rName").value=k.n||""; c.querySelector("#rCo").value=k.co||""; c.querySelector("#rEmail").value=k.e||""; }
+  }));
+}
+
+/* ---- start-up: signed in, owner key, or the gate ---- */
+async function authStart(){
+  try{ AUTH.cfg=await authCall("/api/auth/config"); }catch(_){ AUTH.cfg={}; }
+  if(authToken()){
+    try{ AUTH.user=await authCall("/api/auth/me"); }
+    catch(e){ store.set("session",null); AUTH.user=null; if(!store.get("apiKey","")) return gateShow("signin", e.status===401?"":e.message); }
+    if(AUTH.user && (AUTH.user.status!=="approved" || !AUTH.user.licence_ok)){
+      store.set("session",null);
+      return gateShow("signin", AUTH.user.status==="pending"?"Your request is waiting for approval.":!AUTH.user.licence_ok?"Your licence has ended. Contact the Pricedge owner.":"This account is not active.");
+    }
+  } else if(!store.get("apiKey","")) return gateShow("signin");
+  authAfterSignIn();
+}
+function authAfterSignIn(){
+  authPaintChrome();
+  loadAll();
+}
+/* signed out or licence ended while using the page */
+function authLost(status){
+  store.set("session",null); AUTH.user=null;
+  if(status===401 && store.get("apiKey","")) store.set("apiKey","");
+  gateShow("signin", status===403?"Your access is no longer active. Contact the Pricedge owner.":"Please sign in again.");
+}
+
+/* ---- top bar: avatar + account menu; admin pages in the menu ---- */
+function authPaintChrome(){
+  const u=AUTH.user, av=document.querySelector(".topbar .avatar");
+  if(av){ av.textContent=((u&&(u.name||u.email))||"P").trim()[0].toUpperCase(); av.title=u?`${u.name||u.email} · account`:"Owner (access key)"; }
+  const nav=document.getElementById("nav");
+  if(nav && authIsAdmin() && !nav.querySelector('[data-page="access"]')){
+    nav.insertAdjacentHTML("beforeend",`<div class="side-sec">Admin</div>
+      <button data-page="access"><span class="ico" data-ico="mysku"></span> Access<span class="dr-count" id="accessCount"></span></button>
+      <button data-page="insights"><span class="ico" data-ico="segments"></span> Insights</button>`);
+    nav.querySelectorAll('[data-page="access"],[data-page="insights"]').forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.page)));
+    paintIcons(nav); authPendingCount();
+  }
+  document.getElementById("fbBtn").hidden=!authToken();
+}
+async function authPendingCount(){ try{ const L=await authCall("/api/admin/users"); const n=L.filter(x=>x.status==="pending").length; const el=document.getElementById("accessCount"); if(el) el.textContent=n||""; }catch(_){} }
+document.addEventListener("click",e=>{
+  const m=document.getElementById("acctMenu");
+  if(e.target.closest(".topbar .avatar")){ m.hidden=!m.hidden; if(!m.hidden) authMenu(); return; }
+  if(!m.hidden && !e.target.closest("#acctMenu")) m.hidden=true;
+});
+function authMenu(){
+  const u=AUTH.user, m=document.getElementById("acctMenu");
+  const lic=u?(u.role==="admin"?"Owner / admin":u.licence_until?`Licence until ${new Date(u.licence_until).toLocaleDateString("el-GR")}`:"Licence with no end date"):"Signed in with the owner access key";
+  m.innerHTML=`<div class="who"><b>${esc(u?(u.name||u.email):"Owner")}</b><span>${esc(u?u.email+(u.company?" · "+u.company:""):"")}</span></div>
+    <div class="lic">${esc(lic)}</div>
+    ${authIsAdmin()?`<button data-a="access">Access (requests &amp; licences)</button><button data-a="insights">Insights</button><hr>`:""}
+    ${u?`<button data-a="devices">My devices</button><button data-a="password">Change password</button><button data-a="doc">Privacy notice &amp; terms</button><hr>`:""}
+    <button data-a="out">Sign out</button>`;
+  m.querySelectorAll("[data-a]").forEach(b=>b.addEventListener("click",async()=>{ m.hidden=true; const a=b.dataset.a;
+    if(a==="access"||a==="insights") showTab(a);
+    else if(a==="out"){ try{ if(authToken()) await authCall("/api/auth/logout",{}); }catch(_){} store.set("session",null); store.set("apiKey",""); location.reload(); }
+    else if(a==="password") authModal(`<h3>Change password</h3><label>Current password</label><input id="pOld" type="password" autocomplete="current-password"><label>New password (8+ characters)</label><input id="pNew" type="password" autocomplete="new-password"><div id="pErr"></div><div class="acts"><button class="abtn" data-x>Cancel</button><button class="abtn pri" id="pGo">Save</button></div>`,
+      box=>box.querySelector("#pGo").addEventListener("click",async()=>{ try{ await authCall("/api/auth/password",{old:box.querySelector("#pOld").value,new:box.querySelector("#pNew").value}); authModalClose(); alert("Password changed. Your other devices were signed out."); }catch(e){ box.querySelector("#pErr").innerHTML=`<div class="adm-alert">${esc(e.message)}</div>`; } }));
+    else if(a==="devices"){ try{ const me=await authCall("/api/auth/me"); authModal(`<h3>My devices</h3><p style="color:var(--ink-soft);font-size:13px">Up to ${AUTH.cfg?.max_devices||2} devices can be signed in at once; signing in on another signs out the oldest.</p>${(me.devices||[]).map(d=>`<div style="padding:8px 0;border-top:1px solid var(--line)"><b>${esc(d.label||"Device")}</b>${d.this?" · this device":""}<br><small style="color:var(--ink-soft)">last active ${d.last_seen?new Date(d.last_seen+"Z").toLocaleString("el-GR"):"–"}</small></div>`).join("")}<div class="acts"><button class="abtn" data-x>Close</button></div>`); }catch(_){} }
+    else if(a==="doc") authModal(`<div class="gate-doc" style="color:var(--ink)">${PRIVACY_HTML}${TERMS_HTML}</div><div class="acts"><button class="abtn" data-x>Close</button></div>`);
+  }));
+}
+function authModal(html, wire){ const m=document.getElementById("amodal"), b=document.getElementById("amodalBox"); b.innerHTML=html; m.hidden=false;
+  b.querySelectorAll("[data-x]").forEach(x=>x.addEventListener("click",authModalClose)); if(wire) wire(b); }
+function authModalClose(){ document.getElementById("amodal").hidden=true; }
+document.getElementById("amodal").addEventListener("click",e=>{ if(e.target.id==="amodal") authModalClose(); });
+
+/* ---- Access page (admin) ---- */
+const _plusYear=()=>{ const d=new Date(); d.setFullYear(d.getFullYear()+1); return d.toISOString().slice(0,10); };
+const _ago=t=>{ if(!t) return "never"; const h=(Date.now()-new Date(t+(/Z$/.test(t)?"":"Z")).getTime())/36e5; return h<1?"just now":h<24?Math.round(h)+" h ago":Math.round(h/24)+" d ago"; };
+async function renderAccess(){
+  const host=document.getElementById("accessHost"); if(!host) return;
+  host.innerHTML='<div class="adm-empty">Loading…</div>';
+  let L; try{ L=await authCall("/api/admin/users"); }catch(e){ host.innerHTML=`<div class="adm-empty">${esc(e.message)}</div>`; return; }
+  const pend=L.filter(u=>u.status==="pending"), rest=L.filter(u=>u.status!=="pending");
+  const el=document.getElementById("accessCount"); if(el) el.textContent=pend.length||"";
+  const who=u=>`<b>${esc(u.name||"–")}</b><small>${esc(u.email)}${u.company?" · "+esc(u.company):""}</small>`;
+  host.innerHTML=`<div class="adm-sec">Requests waiting (${pend.length})</div>
+    <div class="adm-card">${pend.length?`<table class="adm-t"><tr><th>Person</th><th>Asked</th><th>Licence until</th><th></th></tr>${pend.map(u=>`<tr data-u="${u.id}"><td>${who(u)}</td><td>${_ago(u.created_at)}</td>
+      <td><input type="date" value="${_plusYear()}" data-until></td><td style="text-align:right;white-space:nowrap"><button class="abtn sm pri" data-act="approve">Approve</button> <button class="abtn sm warn" data-act="deny">Decline</button></td></tr>`).join("")}</table>`:'<div class="adm-empty">No requests waiting.</div>'}</div>
+    <div class="adm-sec">Accounts (${rest.length})</div>
+    <div class="adm-card">${rest.length?`<table class="adm-t"><tr><th>Person</th><th>Status</th><th>Licence until</th><th>Last active</th><th>Logins 30d</th><th>Devices</th><th>Most used</th><th>Alerts</th><th></th></tr>${rest.map(u=>`<tr data-u="${u.id}">
+      <td>${who(u)}${u.role==="admin"?`<small>admin${u.fixed_admin?" (owner)":""}</small>`:""}</td>
+      <td><span class="adm-tag ${u.status}">${u.status}</span></td>
+      <td>${u.fixed_admin?"–":`<input type="date" value="${u.licence_until||""}" data-until> <button class="abtn sm" data-act="extend">Save</button>`}</td>
+      <td>${_ago(u.last_active)}</td><td>${u.logins_30d}</td><td>${u.devices_now} now<small>${u.devices_ever} ever · ${u.networks_7d} networks / 7d</small></td>
+      <td>${esc((u.top_pages||[]).join(", ")||"–")}</td><td>${(u.alerts||[]).map(a=>`<span class="adm-alert">${esc(a)}</span>`).join("")||"–"}</td>
+      <td style="text-align:right;white-space:nowrap"><button class="abtn sm" data-act="detail">Details</button>
+        ${u.fixed_admin?"":`<button class="abtn sm" data-act="reset_password">Reset password</button> <button class="abtn sm" data-act="signout">Sign out devices</button>
+        ${u.status==="approved"?`<button class="abtn sm warn" data-act="disable">Disable</button>`:`<button class="abtn sm" data-act="enable">Enable</button>`}
+        <button class="abtn sm warn" data-act="delete">Delete</button>`}</td></tr>`).join("")}</table>`:'<div class="adm-empty">No accounts yet.</div>'}</div>`;
+  host.querySelectorAll("[data-act]").forEach(b=>b.addEventListener("click",async()=>{
+    const tr=b.closest("tr"), id=tr.dataset.u, act=b.dataset.act, u=L.find(x=>String(x.id)===id);
+    if(act==="detail") return authDetail(id);
+    const body={action:act, until:tr.querySelector("[data-until]")?.value||""};
+    if(act==="reset_password"){ const p=prompt(`New temporary password for ${u.email} (8+ characters). Send it to them yourself:`); if(!p) return; body.password=p; }
+    if(act==="delete" && !confirm(`Delete ${u.email} and all their records? This can't be undone.`)) return;
+    if((act==="disable"||act==="deny") && !confirm(`${act==="deny"?"Decline":"Disable"} ${u.email}?`)) return;
+    try{ await authCall(`/api/admin/users/${id}`,body); renderAccess(); }catch(e){ alert(e.message); }
+  }));
+}
+async function authDetail(id){
+  let d; try{ d=await authCall(`/api/admin/users/${id}/activity`); }catch(e){ return alert(e.message); }
+  const months={}; d.usage.forEach(x=>{ (months[x.month]=months[x.month]||[]).push(x); });
+  authModal(`<h3>${esc(d.user.name||d.user.email)}</h3><p style="color:var(--ink-soft);font-size:13px">${esc(d.user.email)}${d.user.company?" · "+esc(d.user.company):""}</p>
+    <div class="adm-sec">Signed-in devices</div>${d.devices.map(x=>`<div style="font-size:13px;padding:4px 0">${esc(x.label||"–")} · network ${esc(x.network||"–")} · last active ${_ago(x.last_seen)}</div>`).join("")||'<div style="font-size:13px;color:var(--ink-soft)">None</div>'}
+    <div class="adm-sec">Sign-ins (latest 60)</div>${d.logins.map(x=>`<div style="font-size:12.5px;padding:3px 0">${new Date(x.at+"Z").toLocaleString("el-GR")} · ${x.device==="FAILED"?'<span class="adm-alert">wrong password</span>':esc(x.device||"–")+(x.new_device?" (new device)":"")} · ${esc(x.network||"–")}</div>`).join("")||'<div style="font-size:13px;color:var(--ink-soft)">None</div>'}
+    <div class="adm-sec">Usage per month</div>${Object.entries(months).map(([m,xs])=>`<div style="font-size:12.5px;padding:3px 0"><b>${m}</b>: ${xs.map(x=>`${esc(x.key)} ${x.count}${x.kind==="export"?" (export)":""}`).join(" · ")}</div>`).join("")||'<div style="font-size:13px;color:var(--ink-soft)">No usage yet</div>'}
+    <div class="acts"><button class="abtn" data-x>Close</button></div>`);
+}
+
+/* ---- Insights page (admin): totals ---- */
+async function renderInsights(){
+  const host=document.getElementById("insightsHost"); if(!host) return;
+  host.innerHTML='<div class="adm-empty">Loading…</div>';
+  let d; try{ d=await authCall("/api/admin/insights?months=3"); }catch(e){ host.innerHTML=`<div class="adm-empty">${esc(e.message)}</div>`; return; }
+  const list=(title,L,fmt)=>{ const mx=Math.max(1,...L.map(x=>x.count)); return `<div class="ins-list"><h4>${title}</h4>${L.length?L.slice(0,10).map(x=>`<div class="ins-row"><span title="${esc(x.key)}">${esc(fmt?fmt(x.key):x.key)}</span><b>${x.count}</b><div class="bar"><i style="width:${(x.count/mx*100).toFixed(0)}%"></i></div></div>`).join(""):'<div style="color:var(--ink-soft);font-size:13px">Nothing yet</div>'}</div>`; };
+  const pageName=k=>({dashboard:"Dashboard",benchmark:"Benchmark",pindex:"Price index",ladder:"Assortment ladder",vs:"1 vs 1",gaps:"Segments & gaps",shelf:"Shelf share",perception:"Brand perception",brands:"Price parity",launches:"New launches",promofreq:"Promotions",alerts:"Alerts",history:"Price history",matches:"Match review",export:"Exports",products:"Coverage",about:"About"})[k]||k;
+  host.innerHTML=`<div class="ins-kpis"><div class="ins-kpi"><b>${d.users.approved}</b><span>approved users</span></div><div class="ins-kpi"><b>${d.users.active_7d}</b><span>active this week</span></div><div class="ins-kpi"><b>${d.users.active_30d}</b><span>active in 30 days</span></div><div class="ins-kpi"><b>${d.users.pending}</b><span>requests waiting</span></div></div>
+    <div class="adm-sec">What people use (since ${esc(d.since_month)})</div>
+    <div class="ins-grid">${list("Pages",d.pages,pageName)}${list("Exports",d.exports)}${list("Departments",d.departments,k=>(DEPT_NAME[k.toLowerCase()]||k))}</div>
+    <div class="adm-sec">What the market looks at (totals across all users)</div>
+    <div class="ins-grid">${list("Brands",d.brands,cap)}${list("Models",d.models)}${list("Searches",d.searches)}${list("Compared in 1 vs 1",d.compares)}</div>
+    <div class="adm-sec">Feedback</div>
+    <div class="ins-grid"><div class="ins-list"><h4>Was this useful?</h4>${d.votes.length?d.votes.map(v=>`<div class="ins-row"><span>${esc(pageName(v.page))}</span><b>👍 ${v.up} · 👎 ${v.down}</b></div>`).join(""):'<div style="color:var(--ink-soft);font-size:13px">No votes yet</div>'}</div>
+      <div class="ins-list" style="grid-column:span 2"><h4>Suggestions</h4>${d.suggestions.length?d.suggestions.map(s=>`<div style="padding:6px 0;border-top:1px solid var(--line);font-size:13px"><small style="color:var(--ink-soft)">${new Date(s.at+"Z").toLocaleDateString("el-GR")} · ${esc(pageName(s.page||""))}</small><br>${esc(s.text)}</div>`).join(""):'<div style="color:var(--ink-soft);font-size:13px">No suggestions yet</div>'}</div></div>`;
+}
+
+/* ---- usage counting (signed-in users only; the owner's key isn't counted) ---- */
+const _trk=[]; let _trkT=null;
+function track(kind, key){ if(!authToken()||!key||(AUTH.user&&AUTH.user.role==="admin")) return;   // admins (the owner) are not counted
+  if(kind==="page"&&(key==="access"||key==="insights")) return; _trk.push({kind,key:String(key).slice(0,80)}); clearTimeout(_trkT); _trkT=setTimeout(trackFlush, 8000); }
+function trackFlush(){ if(!_trk.length||!authToken()) return; const ev=_trk.splice(0,40);
+  try{ fetch(API+"/api/track",{method:"POST",keepalive:true,headers:{"Content-Type":"application/json",...authHeaders()},body:JSON.stringify({events:ev})}); }catch(_){} }
+addEventListener("pagehide", trackFlush);
+(function hookTracking(){
+  const _st=showTab; showTab=function(tab){ _st(tab); track("page",tab); if(tab==="access") renderAccess(); if(tab==="insights") renderInsights(); };
+  const _sd=setDept; setDept=function(d){ _sd(d); track("dept",d); };
+  const _om=openModel; openModel=function(ref){ const r=_om(ref); try{ const p=allProducts().find(x=>String(f.id(x))===String(ref)); if(p){ const m=extractModel(f.name(p)); if(m.brand) track("brand",m.brand); if(m.code) track("model",((m.brand||"")+" "+m.code).trim()); } }catch(_){} return r; };
+  const gs=document.getElementById("globalSearch");
+  if(gs) gs.addEventListener("change",()=>{ const v=gs.value.trim(); if(v.length>=3) track("search",v); });
+  document.addEventListener("click",e=>{ const b=e.target.closest("[data-export],[data-exp],.exp-btn,#exportBtns button"); if(b) track("export",(b.dataset.export||b.dataset.exp||b.textContent||"").trim().slice(0,40)); },true);
+})();
+/* 1 vs 1: count which pairs are compared (totals only) */
+function trackCompare(ps){ try{ if(ps.length>=2) track("compare", ps.slice(0,2).map(p=>{ const m=extractModel(f.name(p)); return ((m.brand||"")+" "+(m.code||"")).trim(); }).join(" vs ")); }catch(_){} }
+
+/* ---- feedback ---- */
+document.getElementById("fbBtn").addEventListener("click",()=>{
+  const page=document.querySelector("#nav [data-page].active")?.dataset.page||"";
+  let vote=0;
+  authModal(`<h3>Feedback</h3><p style="color:var(--ink-soft);font-size:13px">Is this page useful? Anything you'd like Pricedge to do?</p>
+    <div class="fb-votes"><button data-v="1">👍</button><button data-v="-1">👎</button></div>
+    <textarea id="fbText" placeholder="Your suggestion (optional)"></textarea>
+    <div class="acts"><button class="abtn" data-x>Cancel</button><button class="abtn pri" id="fbGo">Send</button></div>`, box=>{
+      box.querySelectorAll("[data-v]").forEach(b=>b.addEventListener("click",()=>{ vote=+b.dataset.v; box.querySelectorAll("[data-v]").forEach(x=>x.classList.toggle("on",x===b)); }));
+      box.querySelector("#fbGo").addEventListener("click",async()=>{ const text=box.querySelector("#fbText").value; if(!vote&&!text.trim()) return authModalClose();
+        try{ await authCall("/api/feedback",{page,vote,text}); box.innerHTML='<h3>Thank you!</h3><p style="color:var(--ink-soft)">Your feedback helps make Pricedge better.</p><div class="acts"><button class="abtn pri" data-x>Close</button></div>'; box.querySelector("[data-x]").addEventListener("click",authModalClose); }catch(e){ alert(e.message); } });
+    });
+});
+
+/* ---- every Excel file says who it was licensed to ---- */
+function addLicenceSheet(X, wb){
+  try{ const who=AUTH.user?`${AUTH.user.name||""} <${AUTH.user.email}>`.trim():"Owner";
+    const ws=X.utils.aoa_to_sheet([["Pricedge export"],["Licensed to",who],["Downloaded",new Date().toLocaleString("el-GR")],[],["For your own use only. Don't share or redistribute (licence terms)."]]);
+    X.utils.book_append_sheet(wb, ws, "Licence"); }catch(_){}
+}
+
+authStart();
 </script>
 
 </body>
