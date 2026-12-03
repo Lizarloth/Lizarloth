@@ -52,6 +52,13 @@ try:
 except Exception as _e:                      # standalone files not present
     _PLP_OK = False
     _PLP_ERR = str(_e)
+try:
+    import praktiker_plp                     # Praktiker white goods (listing pages only)
+except Exception:
+    praktiker_plp = None
+# Shops read only from pages open in the owner's own browser ("Send to Pricedge"):
+# they refuse scripts, so no automated pass may ever request them.
+BROWSER_ONLY_SITES = ("apothema",)
 
 # -- CONFIG ---------------------------------------------------------------
 API_URL = os.getenv("PRICEDGE_API", "https://pricedge-backend-production.up.railway.app")
@@ -136,6 +143,7 @@ CATEGORIES = {
 # taxonomy used everywhere in the app/backend. Mirrors the tags in CATEGORIES
 # above so --plp products land in the same buckets as the crawl+PDP path.
 PLP_SUBCAT_MAP = {
+    "praktiker": {},          # praktiker_plp maps each product to its category itself
     "public": {
         "fridge_freezer": "fridge_freezer", "two_door": "top_mount",
         "freezer": "freezer", "column_larder": "side_by_side",
@@ -672,7 +680,8 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
     if r.status_code == 401:
         log("X 401 - INGEST_TOKEN does not match Railway."); return
     r.raise_for_status()
-    items = [it for it in r.json() if it.get("site") not in skip_sites]
+    items = [it for it in r.json() if it.get("site") not in skip_sites
+             and it.get("site") not in BROWSER_ONLY_SITES]
     need = {0: "no energy class", 1: "energy borrowed from another shop", 2: "few specs", 3: "no technologies"}
     counts = ", ".join(f"{sum(1 for x in items if x.get('need') == k)} {v}" for k, v in need.items())
     log(f"=== Spec pass: {len(items)} product pages to read ({counts}) ===")
@@ -1857,6 +1866,24 @@ def run_plp(sites, scope_subs, headless=True, enrich_prices=False, check_stock_a
                 pdriver.quit()
             flush()
 
+        elif site == "praktiker":
+            if not praktiker_plp:
+                log("   ! praktiker_plp.py missing - skipping Praktiker"); continue
+            log("[PLP] praktiker/white goods")
+            try:
+                rows = praktiker_plp.collect(log=log)
+            except Exception as e:
+                log(f"   ! praktiker failed: {str(e)[:70]}"); rows = []
+            n = 0
+            for p in rows:
+                res = praktiker_plp.to_result(p)
+                if not res or not in_scope(res["category"]):
+                    continue
+                buf.append(res); n += 1
+                if len(buf) >= PUSH_EVERY: flush()
+            log(f"   praktiker: {n} products (of {len(rows)} listed)")
+            flush()
+
     flush()
     if enrich_prices and reprice_targets:
         reprice_unbeatable(reprice_targets, headless=headless)
@@ -1877,7 +1904,7 @@ def run_plp(sites, scope_subs, headless=True, enrich_prices=False, check_stock_a
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--site", choices=["kotsovolos","plaisio","public"], help="only this site")
+    ap.add_argument("--site", choices=["kotsovolos","plaisio","public","praktiker"], help="only this site")
     ap.add_argument("--quick", action="store_true", help="skip crawl; re-scrape known products from backend")
     ap.add_argument("--rescrape", action="store_true", help="skip crawl; re-scrape URLs saved from the last crawl (urls_<site>.txt)")
     ap.add_argument("--prices-only", "--fast", dest="prices_only", action="store_true",
@@ -1975,7 +2002,7 @@ def main():
 
     # ---- FAST catalogue mode (new APIs): no crawl, no PDP, no main browser ----
     if args.plp:
-        sites = [args.site] if args.site else ["public", "kotsovolos", "plaisio"]
+        sites = [args.site] if args.site else ["public", "kotsovolos", "plaisio", "praktiker"]
         # Public's bot block (403 since 2026-11-13): stay fully quiet so it can
         # lift; the first run on/after this date tries it once again. BestPrice
         # (--market) keeps key Public prices coming meanwhile.
