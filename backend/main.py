@@ -29,6 +29,8 @@ except ImportError:
         if "kotsovolos" in u: return "kotsovolos"
         if "plaisio" in u: return "plaisio"
         if "public.gr" in u: return "public"
+        if "apothema.gr" in u: return "apothema"
+        if "praktiker.gr" in u: return "praktiker"
         return None
 
     def scrape_batch(urls):
@@ -743,6 +745,8 @@ import re  # used by the capture endpoint below
 
 class CapturePayload(BaseModel):
     page: str = ""
+    title: str = ""      # page title, and the breadcrumb (Apothema: names the category)
+    crumb: str = ""
     items: list[dict]
 
 
@@ -752,9 +756,9 @@ _CAPTURE_STOCK = [
     ("LastPieces", r"ΤΕΛΕΥΤΑΙΑ ΤΕΜΑΧ"),
     ("StoreOnly",  r"ΜΟΝΟ ΑΠΟ ΚΑΤΑΣΤΗΜΑ|INSTOREONLY"),
     ("Partner",    r"PUBLIC PARTNER"),
-    ("OnOrder",    r"ΠΑΡΑΓΓΕΛΙ|PREORDER|BACKORDER"),
+    ("OnOrder",    r"ΠΑΡΑΓΓΕΛΙ|PREORDER|BACKORDER|ΜΗ ΕΤΟΙΜΟΠΑΡΑΔΟΤ"),
     ("OutOfStock", r"ΕΞΑΝΤΛΗΘ|ΜΗ ΔΙΑΘΕΣΙΜ|OUTOFSTOCK|SOLDOUT"),
-    ("InStock",    r"ΑΜΕΣΑ ΔΙΑΘΕΣΙΜ|ΔΙΑΘΕΣΙΜΟ ΓΙΑ ΑΠΟΣΤΟΛΗ|^ΔΙΑΘΕΣΙΜΟ$|INSTOCK"),
+    ("InStock",    r"ΑΜΕΣΑ ΔΙΑΘΕΣΙΜ|ΔΙΑΘΕΣΙΜΟ ΓΙΑ ΑΠΟΣΤΟΛΗ|^ΔΙΑΘΕΣΙΜΟ$|ΕΤΟΙΜΟΠΑΡΑΔΟΤ|INSTOCK"),
 ]
 
 
@@ -781,15 +785,106 @@ def _capture_stock(text: str) -> str:
     return ""
 
 
-@app.post("/api/capture/public")
-def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
+def _fold(text: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", str(text or "").upper())
+                   if unicodedata.category(c) != "Mn")
+
+
+# product name / breadcrumb words -> our categories (most specific first)
+_CAT_RULES = [
+    ("washer_dryer",   r"ΠΛΥΝΤΗΡΙ[ΟΑ][- ]+ΣΤΕΓΝΩΤΗΡΙ"),
+    ("dryer",          r"ΣΤΕΓΝΩΤΗΡΙ"),
+    ("washing_machine", r"ΠΛΥΝΤΗΡΙ[ΟΑ] ΡΟΥΧΩΝ"),
+    ("dw_bi_45",       r"ΕΝΤΟΙΧΙΖΟΜΕΝ.*ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ.*45|ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ.*ΕΝΤΟΙΧΙΖΟΜΕΝ.*45"),
+    ("dw_bi_60",       r"ΕΝΤΟΙΧΙΖΟΜΕΝ.*ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ|ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ.*ΕΝΤΟΙΧΙΖΟΜΕΝ"),
+    ("dw_free_45",     r"ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ.*45"),
+    ("dw_free_60",     r"ΠΛΥΝΤΗΡΙ[ΟΑ] ΠΙΑΤΩΝ"),
+    ("built_in",       r"ΕΝΤΟΙΧΙΖΟΜΕΝ.*ΨΥΓΕΙ|ΨΥΓΕΙ.*ΕΝΤΟΙΧΙΖΟΜΕΝ"),
+    ("wine_cooler",    r"ΚΡΑΣΙ|ΟΙΝΟΘΗΚ"),
+    ("mini_bar",       r"MINI ?BAR|ΜΙΝΙ ?ΜΠΑΡ"),
+    ("side_by_side",   r"SIDE BY SIDE|ΝΤΟΥΛΑΠ|FRENCH DOOR|ΠΟΛΥΠΟΡΤ"),
+    ("top_mount",      r"ΔΙΠΟΡΤ"),
+    ("fridge_freezer", r"ΨΥΓΕΙΟΚΑΤΑΨΥΚΤ"),
+    ("freezer",        r"ΚΑΤΑΨΥΚΤ"),
+    ("microwave",      r"ΜΙΚΡΟΚΥΜΑΤ"),
+    ("hood",           r"ΑΠΟΡΡΟΦΗΤΗΡ"),
+    ("hob",            r"ΕΣΤΙΕΣ|ΕΣΤΙΑ |ΕΣΤΙΑ$|ΚΕΡΑΜΙΚΕΣ ΕΣΤΙ|ΕΠΑΓΩΓΙΚ"),
+    ("cooker",         r"ΚΟΥΖΙΝ"),
+    ("oven",           r"ΦΟΥΡΝ"),
+]
+
+
+def _guess_category(*texts: str):
+    """First text that names a known category wins (the product name before the page's breadcrumb)."""
+    for t in texts:
+        f = _fold(t)
+        for cat, rx in _CAT_RULES:
+            if re.search(rx, f):
+                return cat
+    return None
+
+
+def _capture_url(site: str, url: str):
+    """The canonical product address for a captured item, or None when it isn't one."""
+    url = str(url or "").split("?")[0].split("#")[0]
+    if site == "public":
+        return url if url.startswith("https://www.public.gr/product/") else None
+    if site == "apothema":
+        return url if re.match(r"^https://www\.apothema\.gr/[\w-]+-\d+p$", url) else None
+    return None
+
+
+def _apothema_specs(tile: dict, cat: str) -> dict:
+    """Apothema tile summary -> the spec names the dashboard reads."""
+    out = {}
+    kg = {"washing_machine": "Χωρητικότητα Πλύσης (kg)", "washer_dryer": "Χωρητικότητα Πλύσης (kg)",
+          "dryer": "Χωρητικότητα Στεγνώματος (kg)"}.get(cat)
+    dims = {}
+    for k, v in tile.items():
+        kf = _fold(k)
+        num = re.sub(r"[^\d,\.]", "", v).replace(",", ".")
+        if "ΕΝΕΡΓΕΙΑΚΗ ΚΛΑΣΗ" in kf:
+            out["Ενεργειακή κλάση"] = v.strip()
+        elif "ΧΩΡΗΤΙΚΟΤΗΤΑ" in kf and kg:
+            out[kg] = num
+        elif kf.startswith("ΥΨΟΣ"):
+            dims["h"] = num
+        elif kf.startswith("ΠΛΑΤΟΣ"):
+            dims["w"] = num
+        elif kf.startswith("ΒΑΘΟΣ"):
+            dims["d"] = num
+        else:
+            out[k] = v
+    if len(dims) == 3:
+        out["Διαστάσεις"] = f"{dims['w']} x {dims['d']} x {dims['h']} cm"
+    if dims.get("w"):
+        out["Πλάτος (cm)"] = dims["w"]
+    return out
+
+
+@app.post("/api/capture/{site}")
+def capture_site(site: str, payload: CapturePayload, db: Session = Depends(get_db)):
+    """Prices the owner captured from shop pages already open in their own browser
+    (the "Send to Pricedge" bookmark on pricedge.com/capture.html): Public and
+    Apothema, which refuse automated reading. No request is made to the shop
+    from here. Behind X-API-Key like every /api/ route. Known products get a
+    price reading; a new product is added when its category is known (Public:
+    from another product under the same address path; Apothema: from the
+    product name or the page's breadcrumb)."""
+    if site not in ("public", "apothema"):
+        raise HTTPException(404, "Unknown shop")
+    return _capture(site, payload, db)
+
+
+def _capture(site: str, payload: CapturePayload, db: Session):
     """Prices the owner captured from Public pages already open in their own
     browser (the "Send to Pricedge" bookmark on pricedge.com/capture.html).
     No request is made to Public from here. Behind X-API-Key like every /api/
     route. Known products get a price reading; a new product is added only when
     another Public product under the same category path tells us its category."""
     items = payload.items[:600]
-    pub = db.query(Product).filter(Product.site == "public").all()
+    pub = db.query(Product).filter(Product.site == site).all()
     by_url = {p.url: p for p in pub}
     by_sku = {}
     for p in sorted(pub, key=lambda x: (x.active or False, x.id)):
@@ -801,26 +896,27 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
             cat_of_path.setdefault(p.url.rsplit("/", 2)[0], p.category)
     saved = created = moved = unknown = skipped = 0
     for it in items:
-        url = str(it.get("url") or "").split("?")[0].split("#")[0]
+        url = _capture_url(site, it.get("url"))
         try:
             price = float(it.get("price"))
         except (TypeError, ValueError):
             price = 0
-        if not url.startswith("https://www.public.gr/product/") or not (0 < price < 100000):
+        if not url or not (0 < price < 100000):
             skipped += 1
             continue
-        sku = re.sub(r"\D", "", str(it.get("sku") or "")) or url.rstrip("/").rsplit("/", 1)[-1]
+        sku = re.sub(r"\D", "", str(it.get("sku") or "")) or re.sub(r"\D", "", url.rsplit("/", 1)[-1])
         name = str(it.get("name") or "")[:300]
         prod = by_url.get(url) or by_sku.get(sku)
         if prod and prod.url != url:
             prod.url = url
             moved += 1
         if not prod:
-            cat = cat_of_path.get(url.rsplit("/", 2)[0])
+            cat = (cat_of_path.get(url.rsplit("/", 2)[0]) if site == "public"
+                   else _guess_category(name, payload.crumb, payload.title))
             if not cat:
                 unknown += 1
                 continue
-            prod = Product(url=url, name=name or url, site="public", category=cat,
+            prod = Product(url=url, name=name or url, site=site, category=cat,
                            retailer_sku=sku or None, is_new=True, first_seen=datetime.utcnow())
             db.add(prod)
             created += 1
@@ -829,8 +925,12 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
             prod.retailer_sku = sku
         if it.get("ean") and not prod.ean:
             prod.ean = re.sub(r"\D", "", str(it["ean"]))[:20] or None
+        if it.get("mpn") and not prod.mpn:
+            prod.mpn = str(it["mpn"]).strip()[:40] or None
         pdp = it.get("pdp") or {}
-        if isinstance(pdp, dict) and pdp:
+        if not isinstance(pdp, dict):
+            pdp = {}
+        if pdp or it.get("desc"):
             # a product page the owner opened: its full spec table and feature text are
             # kept as the product's page specs, so later price-only captures don't lose them
             clean = {}
@@ -868,12 +968,14 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
             k, v = str(k).strip().rstrip(":")[:60], str(v).strip()[:120]
             if k and v:
                 tile[_CAPTURE_LABELS.get(k, k)] = v
+        if site == "apothema":
+            tile = _apothema_specs(tile, prod.category)
         img = str(it.get("image") or "")
         save_scrape_result({
             "url": url, "name": name or prod.name, "price": price,
             "old_price": was if (was and was > price) else None,
             "specs": tile, "image": img if img.startswith("https://") else None,
-            "availability": _capture_stock(it.get("avail")), "site": "public",
+            "availability": _capture_stock(it.get("avail")), "site": site,
             "source": "browser-capture", "sku": sku, "rrp": rrp,
             "avail_text": str(it.get("avail") or "")[:80],
             "ribbons": [str(r)[:80] for r in (it.get("ribbons") or [])][:6],
@@ -882,7 +984,7 @@ def capture_public(payload: CapturePayload, db: Session = Depends(get_db)):
         saved += 1
     global _MATCHES_DIRTY
     _MATCHES_DIRTY = True
-    print(f"📥 Capture (Public, browser): {saved} saved, {created} new, {moved} moved, "
+    print(f"📥 Capture ({site}, browser): {saved} saved, {created} new, {moved} moved, "
           f"{unknown} unknown category, {skipped} skipped")
     return {"saved": saved, "new_products": created, "moved": moved,
             "unknown_category": unknown, "skipped": skipped}
