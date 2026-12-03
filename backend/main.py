@@ -40,6 +40,7 @@ except ImportError:
     def scrape_url(url):
         return {}
 from alerts import check_and_alert
+import auth
 from exports import (
     export_price_history_csv,
     export_alerts_csv,
@@ -77,16 +78,32 @@ if not DASHBOARD_API_KEY:
           "Set the API_KEY environment variable to enable authentication.", flush=True)
 
 
+# Open without a key: signing in / requesting access, and the PC runner (own token).
+_OPEN_PREFIXES = ("/api/ingest/", "/api/auth/")
+
+
 @app.middleware("http")
 async def _require_api_key(request: Request, call_next):
+    """Every /api/* call needs the owner's access key OR the sign-in of a person
+    an admin approved whose licence hasn't ended (see auth.py). /api/admin/*
+    also checks the admin role itself."""
+    path = request.url.path
     if (
         DASHBOARD_API_KEY
         and request.method != "OPTIONS"                      # CORS preflight must pass
-        and request.url.path.startswith("/api/")
-        and not request.url.path.startswith("/api/ingest/")  # runner uses X-Ingest-Token
+        and path.startswith("/api/")
+        and not path.startswith(_OPEN_PREFIXES)
     ):
         supplied = request.headers.get("X-API-Key") or request.query_params.get("api_key")
-        if supplied != DASHBOARD_API_KEY:
+        ok = supplied == DASHBOARD_API_KEY
+        if not ok:
+            su = auth.session_user(auth.bearer(request))
+            ok = bool(su and su[1])
+            if su and not ok:
+                return JSONResponse({"detail": "Access not active"}, status_code=403,
+                                    headers={"Access-Control-Allow-Origin": "*",
+                                             "Access-Control-Expose-Headers": "*"})
+        if not ok:
             # This short-circuit bypasses CORSMiddleware (which sits INSIDE
             # this middleware in the stack), so the CORS header must be added
             # by hand: without it, browsers hide the 401 from cross-origin
@@ -97,6 +114,9 @@ async def _require_api_key(request: Request, call_next):
                                 headers={"Access-Control-Allow-Origin": "*",
                                          "Access-Control-Expose-Headers": "*"})
     return await call_next(request)
+
+
+app.include_router(auth.router)
 
 
 # ── Pydantic schemas ─────────────────────────────────────────────────────

@@ -186,6 +186,109 @@ class Alert(Base):
     email_sent = Column(Boolean, default=False)
 
 
+class User(Base):
+    """A licensed person. They request access (email, name, company, password);
+    an admin approves them with a licence end date. Admins are the addresses in
+    ADMIN_EMAILS (always approved, can't be removed from the admin page)."""
+    __tablename__ = "users"
+    id = Column(Integer, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)   # lower-case
+    name = Column(String, nullable=True)
+    company = Column(String, nullable=True)
+    pw_hash = Column(String, nullable=True)                 # scrypt, salted
+    status = Column(String, default="pending", index=True)  # pending | approved | denied | disabled
+    role = Column(String, default="user")                   # user | admin
+    licence_until = Column(DateTime, nullable=True)         # access ends after this day (None = no end)
+    consent_at = Column(DateTime, nullable=True)            # accepted the notice and terms
+    consent_version = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login = Column(DateTime, nullable=True)
+    last_active = Column(DateTime, nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    decided_by = Column(String, nullable=True)
+
+
+class UserSession(Base):
+    """A signed-in device. Only a SHA-256 of the token is stored."""
+    __tablename__ = "user_sessions"
+    id = Column(Integer, primary_key=True, index=True)
+    token_hash = Column(String, unique=True, index=True, nullable=False)
+    user_id = Column(Integer, index=True, nullable=False)
+    device_id = Column(String, index=True, nullable=True)   # random id the browser keeps
+    device_label = Column(String, nullable=True)            # e.g. "Chrome on Windows"
+    ip_prefix = Column(String, nullable=True)               # first 3 parts of the address only
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_seen = Column(DateTime, default=datetime.utcnow)
+    expires_at = Column(DateTime, nullable=False)
+
+
+class KnownDevice(Base):
+    """A device that passed the emailed new-device check for this account."""
+    __tablename__ = "known_devices"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    device_id = Column(String, index=True, nullable=False)
+    device_label = Column(String, nullable=True)
+    first_seen = Column(DateTime, default=datetime.utcnow)
+
+
+class DeviceCode(Base):
+    """One-time 6-digit code for a new device (hashed, 10-minute life)."""
+    __tablename__ = "device_codes"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    device_id = Column(String, nullable=False)
+    code_hash = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, default=0)
+    used = Column(Boolean, default=False)
+
+
+class LoginEvent(Base):
+    """Security log: when and from which device an account signed in (kept 12 months)."""
+    __tablename__ = "login_events"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    at = Column(DateTime, default=datetime.utcnow, index=True)
+    device_label = Column(String, nullable=True)
+    ip_prefix = Column(String, nullable=True)
+    new_device = Column(Boolean, default=False)
+
+
+class UsageCount(Base):
+    """Per person, per month: how often a page was opened or an export downloaded."""
+    __tablename__ = "usage_counts"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=False)
+    month = Column(String, index=True, nullable=False)      # YYYY-MM
+    kind = Column(String, nullable=False)                   # page | export
+    key = Column(String, nullable=False)
+    count = Column(Integer, default=0)
+
+
+class MarketCount(Base):
+    """Totals across all users only (no user id): which brands, models and
+    searches people look at, per month."""
+    __tablename__ = "market_counts"
+    id = Column(Integer, primary_key=True, index=True)
+    month = Column(String, index=True, nullable=False)
+    kind = Column(String, nullable=False)                   # brand | model | search | compare | dept
+    key = Column(String, nullable=False)
+    count = Column(Integer, default=0)
+
+
+class Feedback(Base):
+    """'Was this useful?' votes and suggestions from inside the tool."""
+    __tablename__ = "feedback"
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, index=True, nullable=True)
+    at = Column(DateTime, default=datetime.utcnow, index=True)
+    page = Column(String, nullable=True)
+    vote = Column(Integer, nullable=True)                   # 1 useful | -1 not useful
+    text = Column(Text, nullable=True)
+
+
 def init_db():
     Base.metadata.create_all(bind=engine)
     # lightweight migration: add columns that may not exist on older DBs
