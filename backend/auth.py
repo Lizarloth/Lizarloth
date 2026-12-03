@@ -385,8 +385,9 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
             if recent >= 3:
                 raise HTTPException(429, "Too many codes requested. Try again in 15 minutes.")
             c = f"{secrets.randbelow(1_000_000):06d}"
-            db.add(DeviceCode(user_id=u.id, device_id=device_id, code_hash=_h(f"{u.id}:{device_id}:{c}"),
-                              expires_at=datetime.utcnow() + timedelta(minutes=CODE_MINUTES)))
+            rec = DeviceCode(user_id=u.id, device_id=device_id, code_hash=_h(f"{u.id}:{device_id}:{c}"),
+                             expires_at=datetime.utcnow() + timedelta(minutes=CODE_MINUTES))
+            db.add(rec)
             db.commit()
             try:
                 _send(u.email, f"Your Pricedge code: {c}",
@@ -396,6 +397,8 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
                       "If this wasn't you, change your password and tell the Pricedge owner.")
             except Exception as e:
                 print(f"⚠ device code email to {u.email} failed: {e}", flush=True)
+                db.delete(rec)          # an email that never left doesn't count towards the limit
+                db.commit()
                 raise HTTPException(502, "The code could not be sent. Try again in a minute.")
             return {"need_code": True, "minutes": CODE_MINUTES}
         rec = (db.query(DeviceCode).filter(DeviceCode.user_id == u.id, DeviceCode.device_id == device_id,
