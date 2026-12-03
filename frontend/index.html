@@ -10070,7 +10070,7 @@ function gateRender(view, msg){
     });
     setTimeout(()=>c.querySelector("#gEmail")?.focus(),50);
   } else if(view==="request"){
-    c.innerHTML=`${logo}<h2>Request access</h2><p class="s">Tell us who you are. Nothing opens until the owner approves your request.</p>
+    c.innerHTML=`${logo}<h2>Request access</h2><p class="s">Pricedge is invite-only. Tell us who you are and we'll get back to you shortly.</p>
       <form id="gReq"><label for="rName">Name</label><input id="rName" type="text" autocomplete="name" required>
       <label for="rEmail">Email</label><input id="rEmail" type="email" autocomplete="email" required>
       <label for="rPw">Choose a password (8+ characters)</label><input id="rPw" type="password" autocomplete="new-password" minlength="8" required>
@@ -10080,11 +10080,12 @@ function gateRender(view, msg){
       <div class="row"><button class="lnk" data-g="signin">I already have an account</button></div>`;
     c.querySelector("#gReq").addEventListener("submit",async e=>{ e.preventDefault(); const b=c.querySelector("#rGo"); b.disabled=true;
       try{ const j=await authCall("/api/auth/request",{name:c.querySelector("#rName").value,email:c.querySelector("#rEmail").value,password:c.querySelector("#rPw").value,consent:c.querySelector("#rOk").checked});
+        AUTH._name=(c.querySelector("#rName").value||"").trim().split(" ")[0];
         gateRender(j.status==="approved"?"signin":"sent", j.status==="approved"?"You're the owner: sign in with the password you just chose.":"");
       }catch(e2){ b.disabled=false; c.querySelector(".err")?.remove(); b.insertAdjacentHTML("beforebegin",`<div class="err">${esc(e2.message)}</div>`); }
     });
   } else if(view==="sent"){
-    c.innerHTML=`${logo}<h2>Request sent</h2><div class="ok">Thanks. The owner will review your request. Once it's approved you can sign in here with your email and the password you chose${AUTH.cfg&&AUTH.cfg.email_enabled?", and you'll get an email":""}.</div>
+    c.innerHTML=`${logo}<h2>Request received</h2><div class="ok">Thanks${AUTH._name?", "+esc(AUTH._name):""}! We've received your request. ${AUTH.cfg&&AUTH.cfg.email_enabled?"You'll get an email as soon as your access is ready, usually within a day.":"We'll let you know as soon as your access is ready, usually within a day."} Then sign in here with your email and the password you chose.</div>
       <div class="row"><button class="lnk" data-g="signin">Back to sign in</button></div>`;
   } else if(view==="doc"){
     c.innerHTML=`${logo}<div class="gate-doc">${PRIVACY_HTML}${TERMS_HTML}</div><div class="row"><button class="lnk" data-g="request">Back</button></div>`;
@@ -10110,7 +10111,7 @@ async function authStart(){
     catch(e){ store.set("session",null); AUTH.user=null; if(!store.get("apiKey","")) return gateShow("signin", e.status===401?"":e.message); }
     if(AUTH.user && (AUTH.user.status!=="approved" || !AUTH.user.licence_ok)){
       store.set("session",null);
-      return gateShow("signin", AUTH.user.status==="pending"?"Your request is waiting for approval.":!AUTH.user.licence_ok?"Your licence has ended. Contact the Pricedge owner.":"This account is not active.");
+      return gateShow("signin", AUTH.user.status==="pending"?"Your request is still being reviewed. You'll get an email when your access is ready.":!AUTH.user.licence_ok?"Your licence has ended. Contact the Pricedge owner.":"This account is not active.");
     }
   } else if(!store.get("apiKey","")) return gateShow("signin");
   authAfterSignIn();

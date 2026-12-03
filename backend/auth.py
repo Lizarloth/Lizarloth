@@ -50,7 +50,8 @@ SMTP_USER = os.getenv("SMTP_USER", "").strip()
 SMTP_PASS = os.getenv("SMTP_PASS", "")
 MAIL_FROM = os.getenv("MAIL_FROM", SMTP_USER).strip()
 SITE_URL = os.getenv("SITE_URL", "https://pricedge.com").rstrip("/")
-EMAIL_ENABLED = bool(SMTP_HOST and MAIL_FROM)
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()   # web email service, for hosts that block SMTP
+EMAIL_ENABLED = bool((SMTP_HOST or BREVO_API_KEY) and MAIL_FROM)
 
 TERMS_VERSION = "2026-12-03"
 SESSION_DAYS = 30
@@ -199,19 +200,59 @@ def _open_session(db: Session, u: User, device_id: str, request: Request, new_de
 
 
 # ── email ─────────────────────────────────────────────────────────────────
+def _ipv4(host: str, port: int) -> str:
+    """The host's IPv4 address: Railway can't reach Gmail over IPv6 ("Network is unreachable")."""
+    import socket
+    for fam, _, _, _, addr in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM):
+        return addr[0]
+    return host
+
+
+class _SMTP4(smtplib.SMTP):
+    """SMTP that connects over IPv4 but keeps the real host name for TLS checks."""
+    def _get_socket(self, host, port, timeout):
+        import socket
+        return socket.create_connection((_ipv4(host, port), port), timeout, self.source_address)
+
+
+class _SMTP4_SSL(smtplib.SMTP_SSL):
+    def _get_socket(self, host, port, timeout):
+        import socket
+        raw = socket.create_connection((_ipv4(host, port), port), timeout, self.source_address)
+        return self.context.wrap_socket(raw, server_hostname=host)
+
+
+def _send_brevo(to: str, subject: str, body: str):
+    """Brevo's web API (HTTPS), for when SMTP is blocked. MAIL_FROM must be a sender verified in Brevo."""
+    import json as _json
+    import urllib.request
+    from email.utils import parseaddr
+    name, addr = parseaddr(MAIL_FROM)
+    data = _json.dumps({"sender": {"email": addr, "name": name or "Pricedge"}, "to": [{"email": to}],
+                        "subject": subject, "textContent": body}).encode()
+    req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=data, method="POST",
+                                 headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json",
+                                          "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        if r.status >= 300:
+            raise RuntimeError(f"Brevo answered {r.status}")
+
+
 def _send(to: str, subject: str, body: str):
     if not EMAIL_ENABLED:
         raise RuntimeError("email is not configured")
+    if BREVO_API_KEY:
+        return _send_brevo(to, subject, body)
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = MAIL_FROM, to, subject
     msg.set_content(body)
     if SMTP_PORT == 465:
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=20) as s:
+        with _SMTP4_SSL(SMTP_HOST, SMTP_PORT, timeout=20) as s:
             if SMTP_USER:
                 s.login(SMTP_USER, SMTP_PASS)
             s.send_message(msg)
         return
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as s:
+    with _SMTP4(SMTP_HOST, SMTP_PORT, timeout=20) as s:
         s.ehlo()
         if s.has_extn("starttls"):
             s.starttls()
@@ -331,7 +372,7 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         u.role, u.status = "admin", "approved"
         db.commit()
     if u.status == "pending":
-        raise HTTPException(403, "Your request is waiting for approval.")
+        raise HTTPException(403, "Your request is still being reviewed. You'll get an email when your access is ready.")
     if u.status in ("denied", "disabled"):
         raise HTTPException(403, "This account is not active. Contact the Pricedge owner.")
     if not _licence_ok(u):
