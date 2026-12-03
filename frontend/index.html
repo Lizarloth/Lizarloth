@@ -10012,7 +10012,7 @@ const AUTH={user:null, cfg:null};
 const PRIVACY_HTML=`<h3>Privacy notice</h3>
 <p>Pricedge is a private price-intelligence tool run by Stefanos Pappas. Access is free for approved users; in return we learn how the tool is used, so we can improve it.</p>
 <ul>
-<li><b>Your account:</b> email, name, company and your password (stored only in scrambled form). We use them to run your account.</li>
+<li><b>Your account:</b> email, name and your password (stored only in scrambled form). We use them to run your account.</li>
 <li><b>Security:</b> when you sign in and from which device type (e.g. "Chrome on Windows") and the first part of your network address. Up to 2 devices can be signed in at once.</li>
 <li><b>Usage:</b> which pages you open and which exports you download, counted per month.</li>
 <li><b>Market interest, as totals only:</b> which brands, models and searches are looked at, added up across all users. These totals never record who looked.</li>
@@ -10072,15 +10072,14 @@ function gateRender(view, msg){
   } else if(view==="request"){
     c.innerHTML=`${logo}<h2>Request access</h2><p class="s">Tell us who you are. Nothing opens until the owner approves your request.</p>
       <form id="gReq"><label for="rName">Name</label><input id="rName" type="text" autocomplete="name" required>
-      <label for="rCo">Company</label><input id="rCo" type="text" autocomplete="organization">
-      <label for="rEmail">Work email</label><input id="rEmail" type="email" autocomplete="email" required>
+      <label for="rEmail">Email</label><input id="rEmail" type="email" autocomplete="email" required>
       <label for="rPw">Choose a password (8+ characters)</label><input id="rPw" type="password" autocomplete="new-password" minlength="8" required>
       <div class="note"><b>Free access, fair exchange.</b> Pricedge is free for approved users. In return we look at how the tool is used: which pages and features, and which brands and models are viewed most, <b>only as totals across all users, never per person</b>. For security we keep your sign-in dates and devices (up to 2). We never sell or share your data.</div>
       <label class="consent"><input id="rOk" type="checkbox" required><span>I accept the <button type="button" class="lnk" data-g="doc">privacy notice and licence terms</button>.</span></label>
       ${err}<button class="btn" id="rGo">Request access</button></form>
       <div class="row"><button class="lnk" data-g="signin">I already have an account</button></div>`;
     c.querySelector("#gReq").addEventListener("submit",async e=>{ e.preventDefault(); const b=c.querySelector("#rGo"); b.disabled=true;
-      try{ const j=await authCall("/api/auth/request",{name:c.querySelector("#rName").value,company:c.querySelector("#rCo").value,email:c.querySelector("#rEmail").value,password:c.querySelector("#rPw").value,consent:c.querySelector("#rOk").checked});
+      try{ const j=await authCall("/api/auth/request",{name:c.querySelector("#rName").value,email:c.querySelector("#rEmail").value,password:c.querySelector("#rPw").value,consent:c.querySelector("#rOk").checked});
         gateRender(j.status==="approved"?"signin":"sent", j.status==="approved"?"You're the owner: sign in with the password you just chose.":"");
       }catch(e2){ b.disabled=false; c.querySelector(".err")?.remove(); b.insertAdjacentHTML("beforebegin",`<div class="err">${esc(e2.message)}</div>`); }
     });
@@ -10097,9 +10096,9 @@ function gateRender(view, msg){
     c.querySelector("#gKey").addEventListener("submit",e=>{ e.preventDefault(); store.set("apiKey",c.querySelector("#kVal").value.trim()); location.reload(); });
   }
   c.querySelectorAll("[data-g]").forEach(b=>b.addEventListener("click",ev=>{ ev.preventDefault();
-    if(b.dataset.g==="doc"){ const keep={n:c.querySelector("#rName")?.value,co:c.querySelector("#rCo")?.value,e:c.querySelector("#rEmail")?.value}; AUTH._req=keep; }
+    if(b.dataset.g==="doc"){ const keep={n:c.querySelector("#rName")?.value,e:c.querySelector("#rEmail")?.value}; AUTH._req=keep; }
     gateRender(b.dataset.g);
-    if(b.dataset.g==="request" && AUTH._req){ const k=AUTH._req; c.querySelector("#rName").value=k.n||""; c.querySelector("#rCo").value=k.co||""; c.querySelector("#rEmail").value=k.e||""; }
+    if(b.dataset.g==="request" && AUTH._req){ const k=AUTH._req; c.querySelector("#rName").value=k.n||""; c.querySelector("#rEmail").value=k.e||""; }
   }));
 }
 
