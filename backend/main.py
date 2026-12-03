@@ -471,7 +471,94 @@ def list_products(db: Session = Depends(get_db)):
             "scraped_at": latest.scraped_at.isoformat() if latest and latest.scraped_at else None,
         })
     _fill_energy_from_matches(out, db)
+    _attach_photo_counts(out, db)
     return out
+
+
+# ---- Photo galleries: one per model, shared by every shop that sells it ----
+# A product page lists the product's photos (schema.org "image"); the runner
+# keeps them as __images ("a|b|c") when it reads that page for specs or stock,
+# and a "Send to Pricedge" capture of a product page sends them too. They are
+# stored once and never fetched again. The catalogue carries only the count
+# (photos); the links come from /api/gallery/{id}, which picks the fullest
+# gallery among the same model's listings at all shops.
+_GALLERY_GROUP_STATUS = ("confirmed", "codeonly")
+
+
+def _model_groups(db):
+    """product id -> ids of the same model at all shops (itself included)."""
+    by_key = {}
+    for gk, pid in (db.query(ProductMatch.group_key, ProductMatch.product_id)
+                    .filter(ProductMatch.status.in_(_GALLERY_GROUP_STATUS)).all()):
+        by_key.setdefault(gk, []).append(pid)
+    out = {}
+    for ids in by_key.values():
+        for pid in ids:
+            out[pid] = ids
+    return out
+
+
+def _images_of(specs):
+    return [u for u in str((specs or {}).get("__images") or "").split("|") if u.startswith("http")]
+
+
+def _clean_images(imgs):
+    out = []
+    for u in imgs or []:
+        u = str(u or "").strip()
+        if u.startswith("//"):
+            u = "https:" + u
+        # Apothema serves the full-size photo next to the resized one
+        u = re.sub(r"(apothema\.gr/files/productImages/(?:s/)?)resized/(.+?)_\d+x\d+(\.\w+)$", r"\1\2\3", u)
+        u = u.replace(" ", "%20")
+        if u.startswith("http") and "|" not in u and len(u) < 400 and u not in out:
+            out.append(u)
+    return out[:8]
+
+
+def _store_images(product, imgs):
+    """Keep a product's gallery the first time one arrives; never overwrite it."""
+    imgs = _clean_images(imgs)
+    if not imgs:
+        return False
+    try:
+        old = json.loads(product.pdp_specs) if product.pdp_specs else {}
+    except Exception:
+        old = {}
+    if len(_images_of(old)) >= len(imgs):
+        return False
+    old["__images"] = "|".join(imgs)
+    old["__gv"] = "1"
+    product.pdp_specs = json.dumps(old, ensure_ascii=False)
+    return True
+
+
+def _attach_photo_counts(rows, db):
+    groups = _model_groups(db)
+    own = {}
+    for r in rows:
+        sp = r.get("specs") or {}
+        own[r["id"]] = len(_images_of(sp))
+        sp.pop("__images", None)
+    for r in rows:
+        n = max([own.get(i, 0) for i in groups.get(r["id"], [r["id"]])] or [0])
+        if n:
+            r["photos"] = n
+
+
+@app.get("/api/gallery/{product_id}")
+def product_gallery(product_id: int, db: Session = Depends(get_db)):
+    """The fullest photo gallery among this model's listings at all shops."""
+    ids = _model_groups(db).get(product_id, [product_id])
+    best, src = [], None
+    for p in db.query(Product).filter(Product.id.in_(ids)).all():
+        try:
+            imgs = _images_of(json.loads(p.pdp_specs) if p.pdp_specs else {})
+        except Exception:
+            imgs = []
+        if len(imgs) > len(best):
+            best, src = imgs, p.site
+    return {"id": product_id, "images": best, "source": src}
 
 
 # ---- Energy class from the same model at another retailer ----
@@ -950,6 +1037,8 @@ def _capture(site: str, payload: CapturePayload, db: Session):
         pdp = it.get("pdp") or {}
         if not isinstance(pdp, dict):
             pdp = {}
+        if isinstance(it.get("images"), list):
+            _store_images(prod, it["images"])     # a product page's gallery
         if pdp or it.get("desc"):
             # a product page the owner opened: its full spec table and feature text are
             # kept as the product's page specs, so later price-only captures don't lose them
@@ -1068,9 +1157,12 @@ def ingest_stock(payload: RepricePayload, request: Request, db: Session = Depend
         raise HTTPException(401, "Invalid or missing X-Ingest-Token")
     today = datetime.utcnow().date()
     updated = skipped = 0
+    photos = 0
     for it in payload.items:
         status = (it.get("availability") or "").strip()
         product = db.query(Product).filter(Product.url == it.get("url")).first() if it.get("url") else None
+        if product and it.get("images") and _store_images(product, it.get("images")):
+            photos += 1          # the stock check's page listed the gallery: kept once
         if not status or not product:
             skipped += 1
             continue
@@ -1081,8 +1173,8 @@ def ingest_stock(payload: RepricePayload, request: Request, db: Session = Depend
         else:
             skipped += 1
     db.commit()
-    print(f"📦 Stock: {updated} availability updates ({skipped} skipped)")
-    return {"stock_updated": updated, "skipped": skipped}
+    print(f"📦 Stock: {updated} availability updates ({skipped} skipped, {photos} new galleries)")
+    return {"stock_updated": updated, "skipped": skipped, "galleries": photos}
 
 
 # ── BestPrice market readings ───────────────────────────────────────────
@@ -1251,13 +1343,23 @@ def ingest_missing_specs(request: Request, site: Optional[str] = None,
     recent = {pid for pid, at in db.query(Product.id, Product.pdp_specs_at)
               .filter(Product.pdp_specs_at != None).all() if at and at >= fresh}
     ranked = []
+    groups = _model_groups(db)
+    gallery_asked = set()      # one page per model is enough for its photos
     for p in list_products(db):
         if not p.get("url") or (site and p["site"] != site):
             continue
         specs = p.get("specs") or {}
+        # no gallery for this model at any shop yet, and this page wasn't read for
+        # photos: one read of one of its pages (Kotsovolos / Plaisio) fills it
+        gkey = min(groups.get(p["id"], [p["id"]]))
+        wants_photos = (not p.get("photos") and not specs.get("__gv")
+                        and p["site"] in ("kotsovolos", "plaisio") and gkey not in gallery_asked)
         # read recently: skip, unless it was read before feature bullets were kept
-        # and still has no technologies (then read it once more)
+        # and still has no technologies (then read it once more), or its model has no photos
         if p["id"] in recent and (specs.get("__pv") or specs.get("__tech") or specs.get("__features")):
+            if wants_photos:
+                gallery_asked.add(gkey)
+                ranked.append((4, 0, p))
             continue
         n = sum(1 for k in specs if not str(k).startswith("__"))
         labelled = p["category"] not in _NO_ENERGY_LABEL
@@ -1269,12 +1371,16 @@ def ingest_missing_specs(request: Request, site: Optional[str] = None,
             rank = 2
         elif not specs.get("__tech") and not specs.get("__features"):
             rank = 3          # no technologies yet: the page's feature bullets carry them
+        elif wants_photos:
+            rank = 4          # specs complete, but no photo gallery for this model yet
         else:
             continue
+        if wants_photos:
+            gallery_asked.add(gkey)
         ranked.append((rank, n, p))
     # within "no technologies", Plaisio first (its pages read fastest), then Kotsovolos
     site_order = {"plaisio": 0, "kotsovolos": 1, "public": 2}
-    ranked.sort(key=lambda t: (t[0], site_order.get(t[2]["site"], 3) if t[0] == 3 else 0, t[1]))
+    ranked.sort(key=lambda t: (t[0], site_order.get(t[2]["site"], 3) if t[0] >= 3 else 0, t[1]))
     return [{"id": p["id"], "url": p["url"], "site": p["site"], "category": p["category"], "need": r}
             for r, _, p in ranked[:max(1, min(limit, 2000))]]
 
@@ -1302,7 +1408,7 @@ def ingest_specs(payload: SpecsPayload, request: Request, db: Session = Depends(
             continue
         # the page's feature bullets and description carry the technologies: keep them
         # (longer limits); other "__" keys are internal to the runner and stay out
-        keep = {"__features": 3000, "__desc": 1200}
+        keep = {"__features": 3000, "__desc": 1200, "__images": 3300, "__gv": 4}
         specs = {str(k)[:80]: str(v)[:keep.get(str(k), 200)] for k, v in (it.get("specs") or {}).items()
                  if k and v and (not str(k).startswith("__") or str(k) in keep)}
         specs["__pv"] = "2"   # read with features kept (pages read before this are asked for again once)

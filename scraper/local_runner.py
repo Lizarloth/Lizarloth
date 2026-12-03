@@ -56,6 +56,7 @@ try:
     import praktiker_plp                     # Praktiker white goods (listing pages only)
 except Exception:
     praktiker_plp = None
+import gallery                               # photo links from product pages already loaded
 # Shops read only from pages open in the owner's own browser ("Send to Pricedge"):
 # they refuse scripts, so no automated pass may ever request them.
 BROWSER_ONLY_SITES = ("apothema",)
@@ -666,6 +667,11 @@ def _pdp_specs(driver, site, url):
                 driver.get(url); time.sleep(2)
             html = driver.page_source
         specs.update(_page_features(html))
+        # the photo gallery is listed on the same page: keep it (read once per model)
+        imgs = gallery.page_images(html, url)
+        if imgs:
+            specs["__images"] = "|".join(imgs)
+        specs["__gv"] = "1"
     except Exception as e:
         log(f"   ! {site} features: {str(e)[:60]}")
     return specs
@@ -682,7 +688,7 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
     r.raise_for_status()
     items = [it for it in r.json() if it.get("site") not in skip_sites
              and it.get("site") not in BROWSER_ONLY_SITES]
-    need = {0: "no energy class", 1: "energy borrowed from another shop", 2: "few specs", 3: "no technologies"}
+    need = {0: "no energy class", 1: "energy borrowed from another shop", 2: "few specs", 3: "no technologies", 4: "no photos for the model yet"}
     counts = ", ".join(f"{sum(1 for x in items if x.get('need') == k)} {v}" for k, v in need.items())
     log(f"=== Spec pass: {len(items)} product pages to read ({counts}) ===")
     if not items:
@@ -721,7 +727,9 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
             en = next((v for k, v in specs.items() if "νεργειακ" in k.lower() or "energy" in k.lower()), "")
             energy += bool(en)
             nf = len(str(specs.get("__features", "")).split("|")) if specs.get("__features") else 0
-            log(f"  [{i}/{len(items)}] {it['site']:10} {len(specs):3} specs{'  energy '+en if en else ''}{f'  {nf} features' if nf else ''}")
+            ni = len(str(specs.get("__images", "")).split("|")) if specs.get("__images") else 0
+            log(f"  [{i}/{len(items)}] {it['site']:10} {len(specs):3} specs{'  energy '+en if en else ''}"
+                f"{f'  {nf} features' if nf else ''}{f'  {ni} photos' if ni else ''}")
             if len(out) >= 25: push()
             time.sleep(DELAY)
         push()
@@ -1593,8 +1601,11 @@ def check_stock(seen):
         _push_stock(found[i:i + 50])
     counts = {}
     for f in found:
-        counts[f["availability"]] = counts.get(f["availability"], 0) + 1
-    log(f"[stock] DONE: {len(found)}/{len(targets)} read · {counts}")
+        if f.get("availability"):
+            counts[f["availability"]] = counts.get(f["availability"], 0) + 1
+    photos = sum(1 for f in found if f.get("images"))
+    log(f"[stock] DONE: {sum(counts.values())}/{len(targets)} read · {counts}"
+        + (f" · photo galleries on {photos} pages" if photos else ""))
 
 
 def _push_stock(items, _tries=4):
