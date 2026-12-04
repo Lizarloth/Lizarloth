@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-04-S77</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-04-S78</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -2000,7 +2000,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <div class="card" id="opCard" style="margin-top:18px">
       <h3><span class="dot" style="background:var(--cobalt)"></span>Shelf opportunities by retailer <span id="opScope" style="font-weight:500;color:var(--ink-soft);font-size:13px"></span></h3>
       <p style="font-size:12.5px;color:var(--ink-soft);margin:-6px 0 10px">Slots a shop leaves empty while shops of the same channel sell models there, and which of your models could fill them. Choose what defines a slot below.</p>
-      <details class="how"><summary>How this is measured</summary><p>Today's listings, one row per model and shop. Shops are compared within their channel: Kotsovolos, Plaisio and Public as retailers, Apothema as an online store, Praktiker as DIY (switch to <b>All shops</b> to compare across channels). A slot is the type and size, plus the details you switch on (spin speed, colour, energy class, a technology) and a price band. A slot is an opportunity at a shop when that shop lists nothing in it while the shops it is compared with list at least the chosen number of models there. A detail a listing doesn't state counts as "could be anything", so missing specs never create a gap. <b>Price hole</b>: the shop sells this segment but has nothing in this price band (its nearest prices either side are shown). <b>Not stocked</b>: the shop has nothing in this segment at all. <b>Your fit</b>: your models in the same segment and colour priced in that band at another shop, but not listed at this one. Models without size specs or colour are left out, so a slot may be less empty than it looks: open the shop's page before pitching.</p></details>
+      <details class="how"><summary>How this is measured</summary><p>An empty slot is not always an opportunity: it may be empty because it doesn't sell. Each slot is rated <b>Strong</b>, <b>Worth a look</b> or <b>Weak</b> from signals already collected, listed under it: a gap inside the shop's price range counts for it, a slot above the shop's dearest model counts against it; sold at all the other shops; customer reviews on those models (a sign they sell); ready stock there vs order-only; listed for months; and your model's price against the slot's median. Weak slots are hidden unless you choose to see them. Today's listings, one row per model and shop. Shops are compared within their channel: Kotsovolos, Plaisio and Public as retailers, Apothema as an online store, Praktiker as DIY (switch to <b>All shops</b> to compare across channels). A slot is the type and size, plus the details you switch on (spin speed, colour, energy class, a technology) and a price band. A slot is an opportunity at a shop when that shop lists nothing in it while the shops it is compared with list at least the chosen number of models there. A detail a listing doesn't state counts as "could be anything", so missing specs never create a gap. <b>Price hole</b>: the shop sells this segment but has nothing in this price band (its nearest prices either side are shown). <b>Not stocked</b>: the shop has nothing in this segment at all. <b>Your fit</b>: your models in the same segment and colour priced in that band at another shop, but not listed at this one. Models without size specs or colour are left out, so a slot may be less empty than it looks: open the shop's page before pitching.</p></details>
       <div class="catbar" id="opChips" style="margin:10px 0"></div>
       <div class="grid metrics" id="opMetrics"></div>
       <div style="overflow-x:auto"><table>
@@ -6058,7 +6058,7 @@ function renderGaps(){
 /* ---- Shelf opportunities: per shop, empty slots that other shops of the same channel
    fill, and your models that could go there. The slot is built from the details the
    user picks (size always; spin speed, colour, energy class, a technology, price band). */
-const opFilter={site:"all", band:100, min:2, fit:false, kind:"all", cmp:"channel", dims:{rpm:true, colour:true, energy:false}, tech:""};
+const opFilter={site:"all", band:100, min:2, fit:false, kind:"all", cmp:"channel", strength:"look", dims:{rpm:true, colour:true, energy:false}, tech:""};
 function opEnergy(dept, s){ try{ const v=dept==="laundry"?laundryNorm(s).energy:dept==="dishwashing"?dishNorm(s).energy:dept==="cooling"?(s.__norm||normalize(s)).energy:null;
   return v?String(v).toUpperCase().replace(/\s+/g,""):null; }catch(_){ return null; } }
 function renderShelfOps(){
@@ -6079,11 +6079,12 @@ function renderShelfOps(){
     if(dept==="laundry"){ const n=laundryNorm(m.s); if(n.type!=="dryer" && n.rpm){ rpm=n.rpm<100?Math.round(n.rpm*1000):Math.round(n.rpm); if(rpm<400||rpm>2000) rpm=null; } }
     let tech=[]; try{ tech=deriveTech(m.s, dept)||[]; }catch(_){}
     tech.forEach(t=>techCount[t]=(techCount[t]||0)+1);
-    const sp={};
+    const sp={}, sl={}; let reviews=0;
     for(const q of (m.members&&m.members.length?m.members:[m.b])){ const pr=f.price(q), st=f.site(q);
-      if(pr!=null && sites.includes(st) && !isClearance(q) && (sp[st]==null||pr<sp[st])) sp[st]=pr; }
+      reviews=Math.max(reviews, +(f.specs(q)||{}).__reviews||0);
+      if(pr!=null && sites.includes(st) && !isClearance(q) && (sp[st]==null||pr<sp[st])){ sp[st]=pr; sl[st]=q; } }
     if(!Object.keys(sp).length) continue;
-    rowsAll.push({m, sp, k0:parts.join(" · "), mine:isMyBrand(m.b),
+    rowsAll.push({m, sp, sl, reviews, k0:parts.join(" · "), mine:isMyBrand(m.b),
       v:{rpm, colour:g.colourOk?(m.col||null):"-", energy:opEnergy(dept, m.s), tech}});
   }
   const techs=Object.entries(techCount).filter(([,n])=>n>=5).sort((a,b)=>b[1]-a[1]).slice(0,10).map(([t])=>t);
@@ -6112,7 +6113,8 @@ function renderShelfOps(){
     + `<div style="display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px">${lab("Show")}`
     + chip("kind","all","Both",F.kind==="all") + chip("kind","hole","Price holes",F.kind==="hole") + chip("kind","none","Not stocked",F.kind==="none") + sep
     + chip("min",2,"2+ models elsewhere",F.min===2) + chip("min",3,"3+",F.min===3) + sep
-    + chip("fit",F.fit?0:1,"Only where you have a model",F.fit) + `</div>`;
+    + chip("fit",F.fit?0:1,"Only where you have a model",F.fit) + sep
+    + chip("strength","strong","Strong only",F.strength==="strong") + chip("strength","look","Strong + worth a look",F.strength==="look") + chip("strength","all","All, incl. weak",F.strength==="all") + `</div>`;
   // group by segment
   const S=new Map(); for(const x of rowsAll){ const e=S.get(x.k0)||[]; e.push(x); S.set(x.k0,e); }
   const ops=[], lonely=[];
@@ -6142,16 +6144,38 @@ function renderShelfOps(){
           .sort((a,c)=>Math.abs(a.pr-mid)-Math.abs(c.pr-mid)).slice(0,1);
         const shops=[...new Set(ev.flatMap(x=>x.at))];
         const k=[k0, ...DIMS.map((d,i)=>d.show(vals[i]))].filter(Boolean).join(" · ");
-        ops.push({R, k, b, kind, ev:ev.sort((a,c)=>a.pr-c.pr), shops, fit, near,
-          below:W?atR.filter(v=>v<b).pop():null, above:W?atR.find(v=>v>=b+W):null, atN:atR.length,
-          score:ev.length + 1.5*shops.length + (fit.length?4:0) + (kind==="hole"?1:0)});
+        const below=W?atR.filter(v=>v<b).pop():null, above=W?atR.find(v=>v>=b+W):null;
+        // is the slot worth anything? only signals already collected, each shown as a reason
+        const why=[]; let pts=0; const add=(n,t,good)=>{ pts+=n; why.push({t,good}); };
+        if(kind==="hole"){ if(below!=null && above!=null){ if(atR.length>=3 && above-below<=3*W) add(2,`gap inside its range (${eur(below)} → ${eur(above)})`,true);
+            else add(0,`its range is thin here (${eur(below)} → ${eur(above)})`,null); }
+          else if(below!=null) add(-2,`above its dearest model (${eur(below)}): may be beyond what it sells`,false);
+          else add(-1,`below its cheapest model (${eur(above)})`,false); }
+        const nPeers=peers.length;
+        if(nPeers>1) shops.length>=nPeers ? add(2,`at all ${nPeers} other ${chanOf(R)==="retail"?"retailers":"shops"}`,true) : add(0,`at ${shops.length} of ${nPeers} other shops`,null);
+        const rv=ev.reduce((a,x)=>a+x.reviews,0);
+        rv>=20 ? add(2,`${rv} customer reviews`,true) : rv>=5 ? add(1,`${rv} customer reviews`,true) : add(-1,rv?`only ${rv} review${rv>1?"s":""}`:"no reviews yet",false);
+        let ready=0, rep_=0;
+        for(const x of ev){ const bs=x.at.map(st=>availBucket(f.avail(x.sl[st]))).filter(v=>v!=="Not reported"); if(!bs.length) continue; rep_++;
+          if(bs.some(v=>v===AV.READY||v===AV.STORE)) ready++; }
+        if(rep_){ const sh=ready/rep_; sh>=0.5 ? add(1,`${ready} of ${rep_} in stock`,true) : add(-1,`mostly order-only or out of stock (${ready} of ${rep_} in stock)`,false); }
+        const ages=ev.map(x=>Math.max(...x.at.map(st=>x.sl[st]&&x.sl[st].created_at?_daysSince(x.sl[st].created_at):0)));
+        if(_med(ages)>=60) add(1,"listed for months",true);
+        if(fit.length){ const md=_med(ev.filter(x=>!x.mine).map(x=>x.pr)); const fp=fit[0].pr;
+          if(md!=null){ fp<=md ? add(1,`your price ${eur(fp)} at or below the slot's median ${eur(md)}`,true)
+            : fp>md*1.1 ? add(-1,`your price ${eur(fp)} above the slot's median ${eur(md)}`,false) : add(0,`your price ${eur(fp)} near the slot's median ${eur(md)}`,null); } }
+        const strength=pts>=5?"strong":pts>=2?"look":"weak";
+        if(F.strength==="strong" && strength!=="strong") continue;
+        if(F.strength==="look" && strength==="weak") continue;
+        ops.push({R, k, b, kind, ev:ev.sort((a,c)=>a.pr-c.pr), shops, fit, near, below, above, atN:atR.length, why, strength, pts,
+          score:pts*3 + ev.length + (fit.length?4:0)});
       }
     }
   }
   ops.sort((a,b)=>b.score-a.score || b.ev.length-a.ev.length);
   const m1=(label,val,foot,cls)=>`<div class="stat-card ${cls}"><div class="metric-value">${val}</div><div class="metric-label">${label}</div><div class="metric-foot">${foot}</div></div>`;
   document.getElementById("opMetrics").innerHTML =
-    m1("Empty slots", ops.length, `with ${F.min}+ models at ${F.cmp==="channel"?"shops of the same channel":"other shops"}`, "sc-blue")
+    m1("Empty slots", ops.length, `${ops.filter(o=>o.strength==="strong").length} strong · with ${F.min}+ models at ${F.cmp==="channel"?"same-channel shops":"other shops"}`, "sc-blue")
     + m1("You have a model for", ops.filter(o=>o.fit.length).length, "listed elsewhere, not at that shop", "sc-aqua")
     + m1("Price holes", ops.filter(o=>o.kind==="hole").length, "shop sells the segment, not this band", "sc-mint")
     + m1("Not stocked", ops.filter(o=>o.kind==="none").length, "shop has nothing in the segment", "sc-heat");
@@ -6162,14 +6186,17 @@ function renderShelfOps(){
     const bc={}; o.ev.forEach(x=>{ const b=smBrand(x.m.b)||"Other"; bc[b]=(bc[b]||0)+1; });
     const brands=Object.entries(bc).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([b,n])=>`${esc(b)} ${n}`).join(", ");
     const here=o.kind==="none"?`<span style="color:var(--heat);font-weight:600">Not stocked</span><div style="font-size:11.5px;color:var(--ink-soft)">nothing in this segment</div>`
-      :`<span style="color:#9C5600;font-weight:600">${W?"Price hole":"Not in this slot"}</span><div style="font-size:11.5px;color:var(--ink-soft);white-space:nowrap">${o.atN} model${o.atN>1?"s":""} in the segment${W?` · ${o.below!=null?eur(o.below):"nothing below"} → ${o.above!=null?eur(o.above):"nothing above"}`:""}</div>`;
+      :`<span style="color:#9C5600;font-weight:600">${W?"Price hole":"Not in this slot"}</span><div style="font-size:11.5px;color:var(--ink-soft)">${o.atN} model${o.atN>1?"s":""} in the segment${W?` · ${o.below!=null&&o.above!=null?`between ${eur(o.below)} and ${eur(o.above)}`:o.below!=null?`its dearest is ${eur(o.below)}`:`its cheapest is ${eur(o.above)}`}`:""}</div>`;
+    const SC={strong:["Strong","#0B6E6E"], look:["Worth a look","#9C5600"], weak:["Weak","#8A8F98"]};
+    const strength=`<div style="margin-top:6px"><span style="display:inline-block;padding:2px 9px;border-radius:99px;font:700 11px 'Hanken Grotesk';color:#fff;background:${SC[o.strength][1]}">${SC[o.strength][0]}</span></div>`
+      + `<div style="font-size:11.5px;line-height:1.45;margin-top:3px">${o.why.map(w=>`<div style="color:${w.good===true?"var(--cobalt)":w.good===false?"var(--heat)":"var(--ink-soft)"}">${w.good===true?"+":w.good===false?"−":"·"} ${esc(w.t)}</div>`).join("")}</div>`;
     const list=o.ev.slice(0,12).map(x=>`<div style="font-size:12px;padding:2px 0"><a class="rl" href="#" data-model="${esc(String(f.id(x.m.b)))}">${nameOf(x)}</a>${x.mine?' <span style="color:var(--cobalt);font-weight:700">★</span>':""} <b>${eur(x.pr)}</b> <span style="color:var(--ink-soft)">${x.at.map(shopName).join(", ")}</span></div>`).join("")
       + (o.ev.length>12?`<div style="font-size:11.5px;color:var(--ink-soft)">+${o.ev.length-12} more</div>`:"");
     const fit=o.fit.length?o.fit.slice(0,3).map(x=>`<div style="font-size:12.5px"><a class="rl" href="#" data-model="${esc(String(f.id(x.m.b)))}"><b>${nameOf(x)}</b></a> ${eur(x.pr)} <span style="color:var(--ink-soft)">at ${x.at.map(shopName).join(", ")}</span></div>`).join("")
       : o.near.length?`<div style="font-size:12px;color:var(--ink-soft)">None in this slot. Nearest of yours: <a class="rl" href="#" data-model="${esc(String(f.id(o.near[0].m.b)))}">${nameOf(o.near[0])}</a> ${eur(o.near[0].pr)}</div>`
       : `<div style="font-size:12px;color:var(--ink-soft)">No model of yours in this segment: a range idea</div>`;
     return `<tr><td>${pill(o.R)}</td>
-      <td><b>${esc(o.k)}</b>${W?`<div style="font-size:12px;color:var(--ink-soft);white-space:nowrap">${eur(o.b)}–${eur(o.b+W-1)}</div>`:""}</td>
+      <td><b>${esc(o.k)}</b>${W?`<div style="font-size:12px;color:var(--ink-soft);white-space:nowrap">${eur(o.b)}–${eur(o.b+W-1)}</div>`:""}${strength}</td>
       <td>${here}</td>
       <td><details><summary style="cursor:pointer;font-size:12.5px"><b>${o.ev.length} model${o.ev.length>1?"s":""}</b> at ${o.shops.map(st=>esc(shopName(st))).join(", ")}<div style="font-size:11.5px;color:var(--ink-soft)">${brands} · ${eur(o.ev[0].pr)}–${eur(o.ev[o.ev.length-1].pr)}</div></summary>${list}</details></td>
       <td>${fit}</td></tr>`;
