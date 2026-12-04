@@ -69,6 +69,17 @@ reduced-motion.
   `GET /api/gallery/{id}`. The spec pass asks for one page per model with no photos
   (need 4), inside its usual 150-page cap. The PC only updated itself from 3 Dec
   (its run_daily.cmd predated the self-update; fixed by a manual `git pull`).
+- 1 vs 1 (4 Dec 2026, build S74): "Why buy it" cards built only from data held (prices
+  and 30-day history, specs, technologies, reviews, stock), each line labelled with its
+  source; anything missing is shown as "Not known yet". Ranked search (code, brand, specs
+  like "1400 rpm", capacity). Brand positioning from the owner: Beko vs Candy, Hisense,
+  Pitsos, Midea, TCL, Xiaomi (value); Whirlpool vs LG, Bosch, Haier, Samsung (premium);
+  Indesit entry shelf (`BRAND_PEERS` / `BRAND_TIER` in index.html). A higher-tier brand
+  priced within 8% of (or below) a lower-tier one is flagged.
+- Email sign-in codes: Railway Hobby blocks SMTP, so emails fail. Proper fix pending:
+  a Brevo account and `BREVO_API_KEY` in Railway. Until then, when the email fails the
+  code is shown on the owner's Access page ("Sign-in codes waiting",
+  `GET /api/admin/codes`, column `device_codes.shown_code`), to pass on in person.
 - BestPrice: its MCP terms forbid automated price monitoring without written
   permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance
