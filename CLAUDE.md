@@ -76,6 +76,11 @@ reduced-motion.
   Pitsos, Midea, TCL, Xiaomi (value); Whirlpool vs LG, Bosch, Haier, Samsung (premium);
   Indesit entry shelf (`BRAND_PEERS` / `BRAND_TIER` in index.html). A higher-tier brand
   priced within 8% of (or below) a lower-tier one is flagged.
+- Shelf opportunities (4 Dec 2026, build S76), on the Segments & gaps page
+  (`renderShelfOps`): per shop, empty slots = segment (GAP_SEG, front-load dropped) +
+  spin speed + colour + price band (EUR 50/100) where other shops list 2+ models; "price
+  hole" vs "not stocked"; "your fit" = own models in that slot sold elsewhere. A spec a
+  listing leaves out counts as "could be anything" so missing specs don't fake a gap.
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
