@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S73</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-03-S74</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -5406,7 +5406,8 @@ function bpLoad(){
     .catch(()=>{ state.reviews = null; }).finally(()=>{ _bpLoading=false; renderPerception();
       safeRender("revAlerts",renderReviewAlerts);
       if(document.getElementById("page-about")?.classList.contains("visible")) safeRender("about",renderAbout);
-      if(MP.id){ const mp=_prodIndex().byId[MP.id]; if(mp) renderModelPanel(mp, true); } });   // an open model page gets its reviews
+      if(MP.id){ const mp=_prodIndex().byId[MP.id]; if(mp) renderModelPanel(mp, true); }   // an open model page gets its reviews
+      if(document.getElementById("page-vs")?.classList.contains("visible") && typeof renderVs==="function") safeRender("vs",renderVs); });
 }
 /* one review -> {pillar key: +1 / 0 / -1} */
 function bpTag(text, stars){ return bpTagWith(BP_PILLARS, text, stars); }
@@ -9876,7 +9877,8 @@ function renderVs(){
     <div class="vt-sec">Same parameters</div>${specRows}
     ${techRows?`<div class="vt-sec">Extra capabilities</div>${techRows}`:""}</div></div>`;
 
-  host.innerHTML=pick+hero+table;
+  let why=""; try{ why=vsWhy(Ps,dept,rows,techs,best,offers); }catch(e){ console.warn("why",e); }
+  host.innerHTML=pick+hero+why+table;
   if(typeof trackCompare==="function") trackCompare(Ps);
   vsBind(host, L);
   requestAnimationFrame(()=>{ vsDrawLines(host); vsPlacePins(host); });
@@ -9889,25 +9891,30 @@ function vsBind(host, L){
   host.querySelector("#vsClear")?.addEventListener("click",()=>{ VS.ids=[]; VS.rep=null; renderVs(); });
   host.querySelector("#vsRival2")?.addEventListener("click",()=>host.querySelector("#vsRival")?.click());
   host.querySelectorAll("[data-vs-rep]").forEach(b=>b.addEventListener("click",()=>{ VS.rep=VS.rep===+b.dataset.vsRep?null:+b.dataset.vsRep; renderVs(); if(VS.rep!=null) setTimeout(()=>host.querySelector("#vs-add")?.focus(),30); }));
-  host.querySelector("#vsRival")?.addEventListener("click",()=>{ const r=vsSuggestRival(vsFind(VS.ids[0]), VS.ids); if(r){ VS.ids.push(String(f.id(r))); renderVs(); } });
+  host.querySelector("#vsRival")?.addEventListener("click",()=>{ const a=vsFind(VS.ids[0]); let r=null;
+    try{ const ex=new Set(VS.ids.map(id=>vsFind(id)).filter(Boolean).map(ladBrand)); r=(vsRivals(a, VS.ids, 12).find(x=>!ex.has(ladBrand(x.p)))||{}).p; }catch(_){}
+    r=r||vsSuggestRival(a, VS.ids); if(r){ VS.ids.push(String(f.id(r))); renderVs(); } });
   // hovering a technology row lights its pin on every photo
   host.querySelectorAll(".vt-row[data-tech]").forEach(r=>{
     r.addEventListener("mouseenter",()=>host.querySelectorAll(".vl-pin").forEach(p=>p.classList.toggle("hot",p.dataset.tech===r.dataset.tech)));
     r.addEventListener("mouseleave",()=>host.querySelectorAll(".vl-pin.hot").forEach(p=>p.classList.remove("hot")));
   });
   const inp=host.querySelector("#vs-add"), box=host.querySelector("#vs-res-add"); if(!inp) return;
+  const pickId=id=>{ if(VS.rep!=null) VS.ids[VS.rep]=id; else VS.ids.push(id); VS.rep=null; box.hidden=true; renderVs(); };
+  const show=html=>{ box.innerHTML=html||""; box.hidden=!html; box.querySelectorAll("button[data-id]").forEach(b=>b.addEventListener("click",()=>pickId(b.dataset.id))); };
+  const run=()=>{ const q=inp.value.trim(); try{ show(q.length<2 ? vsSuggestHTML(L) : vsSearchHTML(L,q)); }catch(e){ console.warn(e); } };
   let t=null;
-  inp.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(()=>{
-    const raw=inp.value.trim().toUpperCase(), q=raw.replace(/\s+/g,""); if(q.length<2){ box.hidden=true; return; }
-    const hits=[], seen=new Set(VS.ids.map(id=>{ const q=vsFind(id); return q?extractModel(f.name(q)).code:id; }));
-    for(const p of L){ const nm=f.name(p).toUpperCase(); if(!nm.replace(/\s+/g,"").includes(q) && !nm.includes(raw)) continue;
-      const key=extractModel(f.name(p)).code||f.id(p); if(seen.has(key)) continue; seen.add(key); hits.push(p); if(hits.length>=8) break; }
-    box.innerHTML=hits.length? hits.map(p=>{ const img=f.image(p); return `<button data-id="${esc(String(f.id(p)))}">${img?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="ph"></span>'}<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(modelTitle(f.name(p),44))}</span><b>${vsEur(vsBest(p))}</b></button>`; }).join("") : '<div style="padding:10px;color:var(--ink-soft);font-size:13px">No model matches.</div>';
-    box.hidden=false;
-    box.querySelectorAll("button").forEach(b=>b.addEventListener("click",()=>{ if(VS.rep!=null) VS.ids[VS.rep]=b.dataset.id; else VS.ids.push(b.dataset.id); VS.rep=null; box.hidden=true; renderVs(); }));
-  },150); });
-  inp.addEventListener("keydown",e=>{ if(e.key==="Escape") box.hidden=true; });
-  document.addEventListener("click",e=>{ if(!box.parentNode.contains(e.target)) box.hidden=true; },{once:true});
+  inp.addEventListener("input",()=>{ clearTimeout(t); t=setTimeout(run,120); });
+  inp.addEventListener("focus",run);
+  inp.addEventListener("keydown",e=>{
+    if(e.key==="Escape"){ box.hidden=true; return; }
+    const bs=[...box.querySelectorAll("button[data-id]")]; if(box.hidden||!bs.length) return;
+    let k=bs.findIndex(b=>b.classList.contains("act"));
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); k=e.key==="ArrowDown"?Math.min(bs.length-1,k+1):Math.max(0,k-1);
+      bs.forEach((b,j)=>b.classList.toggle("act",j===k)); bs[k].scrollIntoView({block:"nearest"}); }
+    else if(e.key==="Enter"){ e.preventDefault(); (bs[k]||bs[0]).click(); } });
+  const away=e=>{ if(!box.isConnected){ document.removeEventListener("click",away); return; } if(!box.parentNode.contains(e.target)) box.hidden=true; };
+  document.addEventListener("click",away);
 }
 /* "Compare 1 vs 1" from any model's details */
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-vs-open]"); if(!b) return;
@@ -10068,7 +10075,9 @@ function gateRender(view, msg){
       try{
         const j=await authCall("/api/auth/login",{email:c.querySelector("#gEmail").value,password:c.querySelector("#gPw").value,device_id:authDevice(),code});
         if(j.need_code){ c.querySelector("#gCodeWrap").hidden=false; b.textContent="Confirm code"; b.disabled=false;
-          c.querySelector(".err")?.remove(); f.insertAdjacentHTML("beforeend",`<div class="ok">This device is new for your account, so we emailed you a 6-digit code (valid ${j.minutes} minutes).</div>`);
+          c.querySelector(".err")?.remove(); f.insertAdjacentHTML("beforeend", j.via==="owner"
+            ? `<div class="ok">This device is new for your account and needs a 6-digit code. We couldn't email it just now: ask the Pricedge owner, who can see it on their Access page (valid ${j.minutes} minutes).</div>`
+            : `<div class="ok">This device is new for your account, so we emailed you a 6-digit code (valid ${j.minutes} minutes).</div>`);
           c.querySelector("#gCode").focus(); return; }
         store.set("session",{token:j.token}); AUTH.user=j.user; gateHide(); authAfterSignIn();
       }catch(e2){ b.disabled=false; c.querySelector(".err")?.remove(); b.insertAdjacentHTML("beforebegin",`<div class="err">${esc(e2.message)}</div>`); }
@@ -10184,7 +10193,13 @@ async function renderAccess(){
   const pend=L.filter(u=>u.status==="pending"), rest=L.filter(u=>u.status!=="pending");
   const el=document.getElementById("accessCount"); if(el) el.textContent=pend.length||"";
   const who=u=>`<b>${esc(u.name||"–")}</b><small>${esc(u.email)}${u.company?" · "+esc(u.company):""}</small>`;
-  host.innerHTML=`<div class="adm-sec">Requests waiting (${pend.length})</div>
+  let codes=[]; try{ codes=await authCall("/api/admin/codes"); }catch(_){}
+  const codeBox=codes.length?`<div class="adm-sec">Sign-in codes waiting (${codes.length})</div>
+    <div class="adm-card"><div class="adm-empty" style="text-align:left;padding:10px 12px 0">These codes couldn't be emailed. Give each one only to that person, by phone or in person.</div>
+    <table class="adm-t"><tr><th>Person</th><th>Code</th><th>Valid for</th></tr>${codes.map(c=>`<tr><td>${who(c)}</td><td><b style="font:700 18px 'JetBrains Mono',monospace;letter-spacing:.12em">${esc(c.code)}</b></td><td>${c.minutes_left} min</td></tr>`).join("")}</table></div>`:"";
+  clearTimeout(window._accCodesT);
+  window._accCodesT=setTimeout(()=>{ if(document.getElementById("page-access")?.classList.contains("visible") && !document.querySelector("#accessHost input:focus")) renderAccess(); }, 20000);
+  host.innerHTML=codeBox+`<div class="adm-sec">Requests waiting (${pend.length})</div>
     <div class="adm-card">${pend.length?`<table class="adm-t"><tr><th>Person</th><th>Asked</th><th>Licence until</th><th></th></tr>${pend.map(u=>`<tr data-u="${u.id}"><td>${who(u)}</td><td>${_ago(u.created_at)}</td>
       <td><input type="date" value="${_plusYear()}" data-until></td><td style="text-align:right;white-space:nowrap"><button class="abtn sm pri" data-act="approve">Approve</button> <button class="abtn sm warn" data-act="deny">Decline</button></td></tr>`).join("")}</table>`:'<div class="adm-empty">No requests waiting.</div>'}</div>
     <div class="adm-sec">Accounts (${rest.length})</div>
@@ -10312,6 +10327,30 @@ authStart();
 .vs-thumbs .z{width:auto;padding:0 10px;font:600 12px 'Hanken Grotesk',system-ui;color:var(--ink);background:var(--soft-bg,#f3f3f0)}
 .vp-side.alt .vp-lines,.vl-col.alt .vl-pins{opacity:0;transition:opacity .2s}
 @media (prefers-reduced-motion:reduce){ .gx-stage img{transition:none!important} }
+/* ---- 1 vs 1: why buy it ---- */
+.why{margin:4px 0 22px}
+.why-verdict{font:600 16px/1.45 'Hanken Grotesk',system-ui;color:var(--ink);margin:0 2px 8px}
+.why-worth{font:500 14px/1.5 'Hanken Grotesk',system-ui;color:var(--ink);background:var(--soft-bg,rgba(0,0,0,.04));border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin:0 0 12px}
+.why-grid{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));gap:12px}
+.why-card{border:1px solid var(--line);border-top:3px solid var(--c);border-radius:16px;padding:12px 14px;background:var(--frost)}
+.why-h{display:flex;align-items:center;gap:8px;font:700 14px 'Bricolage Grotesque','Hanken Grotesk',sans-serif;margin-bottom:6px}
+.why-h i{width:9px;height:9px;border-radius:50%;background:var(--c);flex:0 0 9px}
+.why-card ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.why-card li{display:grid;grid-template-columns:16px minmax(0,1fr);column-gap:6px;font:500 13px/1.4 'Hanken Grotesk',system-ui;color:var(--ink)}
+.why-card li::before{content:"✓";color:var(--mint,#3aa776);font-weight:800}
+.why-card li.con::before{content:"!";color:#E0803A}
+.why-card li.none::before{content:"–";color:var(--ink-faint)}
+.why-card li small{grid-column:2;font:500 10.5px 'JetBrains Mono',monospace;color:var(--ink-faint);letter-spacing:.02em}
+.why-sub{font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint);margin:10px 0 6px}
+.why-unk{margin-top:10px;font:500 12px 'Hanken Grotesk',system-ui;color:var(--ink-soft)}
+.why-note{margin:10px 2px 0;font:500 11.5px/1.45 'Hanken Grotesk',system-ui;color:var(--ink-faint)}
+@media (max-width:900px){ .why-grid{grid-template-columns:1fr} }
+/* search results */
+.vs-res{max-height:420px;overflow-y:auto}
+.vs-res .grp{padding:8px 10px 4px;font:700 10.5px 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
+.vs-res button.act{background:var(--soft-bg)}
+.vs-res .meta{display:block;font:500 11.5px 'Hanken Grotesk',system-ui;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs-res .mine{font:700 9.5px 'Hanken Grotesk';background:var(--cobalt);color:#fff;border-radius:99px;padding:1px 6px;margin-left:6px;vertical-align:1px}
 </style>
 <div class="gx" id="gx" role="dialog" aria-modal="true" aria-label="Product photos" aria-hidden="true">
   <div class="gx-top"><span class="t" id="gxTitle"></span><span class="n" id="gxCount"></span>
@@ -10460,5 +10499,245 @@ function vsThumbs(host){
 }
 </script>
 
+<script id="why-js">
+/* ---- "Why buy it": honest reasons per model, only from data Pricedge holds ----
+   Each line names its evidence; nothing is inferred beyond the numbers. Missing data
+   is listed as unknown rather than guessed. */
+const WHY_SPEC={
+  "Capacity":{u:" kg",why:"bigger loads",min:.5}, "Net capacity":{u:" L",why:"more storage space",min:10},
+  "Spin speed":{u:" rpm",why:"clothes come out drier",min:100}, "Depth":{u:" cm",why:"fits a shallower space",min:1},
+  "Programs":{u:"",why:"more programmes to choose from",min:3}, "Noise":{u:" dB",why:"quieter in use",min:2},
+  "Place settings":{u:"",why:"more dishes per cycle",min:1}, "Airflow":{u:" m³/h",why:"stronger extraction",min:50},
+  "Energy class":{u:"",why:"better energy rating, so lower running costs",min:0}};
+const WHY_TECH={
+  "Steam":"steam programmes for creases and odours","Inverter":"inverter motor or compressor, typically quieter and more efficient",
+  "Heat pump":"heat-pump drying: much lower energy use","Auto-dose":"doses detergent by itself","Allergy care":"allergy-care programme",
+  "Total No Frost":"no manual defrosting in fridge or freezer","No Frost":"no manual defrosting","Multi airflow":"even cooling across shelves",
+  "Fresh zone":"a fresher drawer for fruit and vegetables","Convertible":"a compartment that switches between fridge and freezer",
+  "Water dispenser":"chilled water from the door","Ice maker":"makes ice","Pyrolytic":"self-cleaning by high heat",
+  "Air fry":"air-fry mode","Induction":"induction: fast, efficient heating","Flex zone":"flexible zone for large pans",
+  "Auto-open drying":"opens the door to dry dishes better","Zeolite drying":"zeolite drying: drier dishes with less energy",
+  "Third rack":"third rack for cutlery","Connected":"app control","AI":"programme chosen automatically by sensors",
+  "Auto-weighing":"weighs the load and adjusts water and time","Add garment":"add a forgotten item mid-cycle",
+  "Silent":"silent operation","Food probe":"food probe for exact cooking","Telescopic rails":"telescopic rails","Hydrolytic":"easier steam cleaning",
+  "AquaStop":"leak protection","Aqua Stop":"leak protection","Detergent detection":"adjusts the cycle to the detergent","Quick wash":"quick programme"};
+function whyNum(v){ const x=parseFloat(v); return isNaN(x)?null:x; }
+/* the model's price over the last 30 days: lowest of its listings per day */
+function whyHistory(p){
+  const days=(state.histDays||[]).slice(-30); if(days.length<5) return null;
+  const mem=galMembers(p); let per=null;
+  for(const q of mem){ const v=dailyPrices(f.id(q), days); per=per?per.map((x,i)=>x==null?v[i]:(v[i]==null?x:Math.min(x,v[i]))):v; }
+  const vals=(per||[]).filter(x=>x!=null); if(vals.length<5) return null;
+  return {low:Math.min(...vals), high:Math.max(...vals), days:vals.length};
+}
+function whyReviews(p){
+  if(!state.reviews) return null;
+  const urls=new Set(galMembers(p).map(f.url)), rows=bpRows().filter(r=>urls.has(r.url)); if(rows.length<5) return null;
+  const P={}; for(const r of rows) for(const k in r.tags){ const c=P[k]=P[k]||{n:0,pos:0,neg:0}; c.n++; if(r.tags[k]>0) c.pos++; else if(r.tags[k]<0) c.neg++; }
+  const lab=k=>(BP_PILLARS.find(x=>x.k===k)||{}).label||k, ret=k=>(BP_PILLARS.find(x=>x.k===k)||{}).retailer;
+  const likes=Object.keys(P).filter(k=>!ret(k)&&P[k].pos>=3&&P[k].pos>=2*P[k].neg).sort((a,b)=>P[b].pos-P[a].pos).slice(0,2);
+  const dis=Object.keys(P).filter(k=>!ret(k)&&P[k].neg>=2&&P[k].neg>=P[k].pos/2).sort((a,b)=>P[b].neg-P[a].neg).slice(0,2);
+  return {n:rows.length, likes:likes.map(k=>({l:lab(k),c:P[k].pos})), dis:dis.map(k=>({l:lab(k),c:P[k].neg}))};
+}
+function whyStock(p){
+  const mem=galMembers(p).filter(q=>f.price(q)!=null), st=mem.map(q=>String(f.avail(q)||""));
+  const inS=mem.filter((q,i)=>/InStock|LastPieces|Display|ΔΙΑΘΕΣΙΜ|ΑΜΕΣΑ/i.test(st[i])).map(q=>SITE_LABEL[normSite(f.site(q))]||f.site(q));
+  const known=st.filter(Boolean).length;
+  return {shops:new Set(mem.map(q=>normSite(f.site(q)))).size, inStock:[...new Set(inS)], known};
+}
+function vsWhy(Ps, dept, rows, techs, best, offers){
+  const N=Ps.length, name=i=>`${ladBrand(Ps[i])} ${extractModel(f.name(Ps[i])).code||""}`.trim();
+  const others=i=>Ps.map((_,j)=>j).filter(j=>j!==i);
+  const rev=Ps.map(p=>{ let r=null; try{ r=modelRating(modelMembers(p)); }catch(_){ } return r; });
+  const card=Ps.map((p,i)=>{
+    const pros=[], cons=[], unk=[], o=others(i);
+    // price
+    const cheaper=o.filter(j=>best[j]!=null&&best[i]!=null&&best[i]<best[j]);
+    if(best[i]!=null && cheaper.length===o.length && o.length){
+      const next=Math.min(...o.map(j=>best[j])), d=next-best[i];
+      if(d>=1) pros.push({t:`Cheapest: ${vsEur(d)} less${N===2?"":" than the next one"} (${Math.round(d/next*100)}%)`, e:"price today"});
+    } else if(best[i]!=null && o.length){
+      const lo=Math.min(...o.map(j=>best[j]).filter(x=>x!=null)); if(best[i]-lo>=1) cons.push({t:`${vsEur(best[i]-lo)} dearer than the cheapest here`, e:"price today"});
+    }
+    const sh=Object.entries(offers[i]).sort((a,b)=>a[1]-b[1]);
+    if(sh.length>1){ const [s0,v0]=sh[0], [s1,v1]=sh[sh.length-1]; if(v1-v0>=5) pros.push({t:`Best price at ${SITE_LABEL[s0]||s0} (${vsEur(v0)}); up to ${vsEur(v1-v0)} more elsewhere`, e:`${sh.length} shops`}); }
+    const promo=galMembers(p).find(q=>f.oldPrice(q)&&f.price(q)&&f.oldPrice(q)>f.price(q)&&f.price(q)<=best[i]+0.5);
+    if(promo) pros.push({t:`On offer at ${SITE_LABEL[normSite(f.site(promo))]||f.site(promo)}: was ${vsEur(f.oldPrice(promo))}`, e:"shop's own was-price"});
+    const h=whyHistory(p);
+    if(h && best[i]!=null){ if(best[i]<=h.low+0.5 && h.high-h.low>=5) pros.push({t:`At its lowest price of the last ${h.days} days`, e:"price history"});
+      else if(best[i]-h.low>=10) cons.push({t:`${vsEur(best[i]-h.low)} above its ${h.days}-day low (${vsEur(h.low)}): it has been cheaper`, e:"price history"}); }
+    // specs
+    for(const r of rows){ const W=WHY_SPEC[r.k]; if(!W||!r.kind) continue;
+      const v=r.vals[i], ov=o.map(j=>r.vals[j]);
+      if(v==null){ if(ov.some(x=>x!=null)) unk.push(r.k.toLowerCase()); continue; }
+      const win=r.win.has(i), lose=r.win.size&&!win;
+      if(r.kind==="energy"){ if(win) pros.push({t:`Class ${v} vs ${[...new Set(ov.filter(x=>x!=null))].join(" / ")}: ${W.why}`, e:"energy label"});
+        else if(lose) cons.push({t:`Energy class ${v}, others better`, e:"energy label"}); continue; }
+      const nv=whyNum(v), nums=ov.map(whyNum).filter(x=>x!=null); if(nv==null||!nums.length) continue;
+      const ref=r.kind==="high"?Math.max(...nums):Math.min(...nums), d=Math.abs(nv-ref);
+      if(win && d>=W.min) pros.push({t:`${r.kind==="high"?"+":""}${r.kind==="high"?Math.round(d*10)/10:Math.round(d*10)/10}${W.u} ${r.kind==="high"?"more":"less"} ${r.k.toLowerCase()} (${nv}${W.u} vs ${ref}${W.u}): ${W.why}`, e:"specs"});
+      else if(lose){ const top=r.kind==="high"?Math.max(...nums):Math.min(...nums), dd=Math.abs(top-nv); if(dd>=W.min) cons.push({t:`${r.k}: ${nv}${W.u} vs ${top}${W.u} on another`, e:"specs"}); }
+    }
+    // technologies only some have
+    const T=techs[i], allO=o.map(j=>techs[j]);
+    for(const t of T){ if(TECH_MINOR.has(t)) continue; if(allO.every(x=>!x.includes(t))) pros.push({t:`${t}${WHY_TECH[t]?": "+WHY_TECH[t]:""}, which ${N===2?"the other doesn't have":"none of the others have"}`, e:"shop product pages"}); }
+    const miss=[...new Set(allO.flat())].filter(t=>!TECH_MINOR.has(t)&&!T.includes(t)&&allO.every(x=>x.includes(t)));
+    if(miss.length) cons.push({t:`No ${miss.slice(0,4).join(", ")}${N===2?" (the other has it)":" (all the others have it)"}`, e:"shop product pages"});
+    // customers
+    const R=rev[i], oR=o.map(j=>rev[j]);
+    if(R && R.n>=10){ const better=oR.every(x=>!x||x.n<10||R.stars-x.stars>=0.2), worse=oR.some(x=>x&&x.n>=10&&x.stars-R.stars>=0.2);
+      if(better && oR.some(x=>x&&x.n>=10)) pros.push({t:`Customers rate it higher: ${R.stars.toFixed(1)}★ from ${R.n} reviews`, e:"shop ratings"});
+      else if(worse) cons.push({t:`Rated lower: ${R.stars.toFixed(1)}★ from ${R.n} reviews`, e:"shop ratings"});
+      else pros.push({t:`${R.stars.toFixed(1)}★ from ${R.n} customer reviews`, e:"shop ratings"}); }
+    else if(!R) unk.push("customer ratings");
+    const W=whyReviews(p);
+    if(W){ if(W.likes.length) pros.push({t:`Reviewers praise: ${W.likes.map(x=>`${x.l.toLowerCase()} (${x.c})`).join(", ")}`, e:`${W.n} review texts`});
+      if(W.dis.length) cons.push({t:`Reviewers complain about: ${W.dis.map(x=>`${x.l.toLowerCase()} (${x.c})`).join(", ")}`, e:`${W.n} review texts`}); }
+    // brand tier: a higher-tier brand priced at or near a lower-tier one (your positioning)
+    const ti=brandTier(p);
+    if(ti!=null && best[i]!=null) for(const j of o){ const tj=brandTier(Ps[j]); if(tj==null||tj===ti||best[j]==null) continue;
+      const lo=ti<tj?i:j, hi=ti<tj?j:i, d=best[hi]-best[lo];
+      if(d>best[lo]*0.08) continue;                        // a normal premium: nothing to flag
+      const msg=d<=0?`${vsEur(-d)} cheaper than`:`only ${vsEur(d)} more than`;
+      if(i===hi) pros.push({t:`A ${TIER_NAME[ti]} brand ${msg} ${ladBrand(Ps[lo])} (${TIER_NAME[tj]})`, e:"price today · your brand positioning"});
+      else cons.push({t:`${ladBrand(Ps[hi])}, a ${TIER_NAME[tj]} brand, is ${msg} this`, e:"price today · your brand positioning"}); }
+    // stock
+    const S=whyStock(p);
+    if(S.known){ if(!S.inStock.length) cons.push({t:"Not in stock at any shop right now", e:"stock check"});
+      else pros.push({t:`In stock at ${S.inStock.join(", ")}`, e:"stock check"}); }
+    return {pros, cons, unk:[...new Set(unk)]};
+  });
+  // the headline: what each one is the pick for
+  const short=x=>{ let h=x.t.split(/[:(]|, which/)[0].replace(/^\+/,"").trim();
+    if(x.e==="shop product pages") h=h==="Connected"?"app control":h;
+    else if(x.e==="energy label") h="the better energy class";
+    else if(/^Customers rate/.test(x.t)) h="better customer ratings";
+    else if(/^[A-Z][a-z]/.test(h)) h=h[0].toLowerCase()+h.slice(1);
+    return h; };
+  const head=Ps.map((p,i)=>{ const c=card[i], parts=[];
+    if(c.pros.find(x=>/^Cheapest/.test(x.t))) parts.push("the lower price");
+    c.pros.filter(x=>["shop product pages","energy label","specs"].includes(x.e)||/^Customers rate/.test(x.t)).slice(0,parts.length?2:3).forEach(x=>parts.push(short(x)));
+    if(!parts.length) return null;
+    return parts.length>1?parts.slice(0,-1).join(", ")+" and "+parts[parts.length-1]:parts[0]; });
+  const verdict=Ps.map((p,i)=>head[i]?`<b style="color:${VS_COL[i]}">${esc(name(i))}</b> for ${esc(head[i])}`:"").filter(Boolean);
+  // worth paying more? (2 models)
+  let worth="";
+  if(N===2 && best[0]!=null && best[1]!=null && Math.abs(best[0]-best[1])>=1){
+    const hi=best[0]>best[1]?0:1, lo=1-hi, d=best[hi]-best[lo];
+    const gets=card[hi].pros.filter(x=>x.e==="specs"||x.e==="shop product pages"||x.e==="energy label"||/rate it higher/.test(x.t)).map(x=>x.t.split(":")[0].replace(/, which.*$/,""));
+    const loses=card[lo].pros.filter(x=>x.e==="specs"||x.e==="shop product pages"||x.e==="energy label").map(x=>x.t.split(":")[0].replace(/, which.*$/,""));
+    worth=`<div class="why-worth"><b>Is ${esc(name(hi))} worth ${vsEur(d)} more?</b> `+(gets.length
+      ? `For the extra ${vsEur(d)} you get: ${esc(gets.slice(0,4).join("; "))}.${loses.length?` You give up: ${esc(loses.slice(0,3).join("; "))}.`:""}`
+      : `On the data Pricedge has, it gives nothing measurable over ${esc(name(lo))} for the extra money${loses.length?`, and ${esc(name(lo))} even has more: ${esc(loses.slice(0,3).join("; "))}`:""}.`)+`</div>`;
+  }
+  const li=(x,cls)=>`<li class="${cls}"><span>${esc(x.t)}</span><small>${esc(x.e)}</small></li>`;
+  const cards=Ps.map((p,i)=>{ const c=card[i];
+    return `<div class="why-card" style="--c:${VS_COL[i]}"><div class="why-h"><i></i>Why buy the ${esc(name(i))}</div>
+      <ul>${c.pros.length?c.pros.slice(0,7).map(x=>li(x,"pro")).join(""):'<li class="none"><span>Nothing on record puts it ahead.</span></li>'}</ul>
+      ${c.cons.length?`<div class="why-sub">Catches</div><ul>${c.cons.slice(0,5).map(x=>li(x,"con")).join("")}</ul>`:""}
+      ${c.unk.length?`<div class="why-unk">Not known yet: ${esc(c.unk.join(", "))}</div>`:""}</div>`; }).join("");
+  if(state.reviews===undefined && typeof bpLoad==="function") bpLoad();
+  return `<div class="vs-sec2">Why buy it</div>
+    <div class="why">${verdict.length?`<div class="why-verdict">Short answer: pick ${verdict.join(N===2?"; pick ":"; ")}.</div>`:""}${worth}
+    <div class="why-grid" style="--n:${N}">${cards}</div>
+    <div class="why-note">Only from what Pricedge holds: today's shop prices and their history, specs and technologies from the shops' pages, customer ratings and review texts, stock checks. Anything missing is listed as not known, never guessed.</div></div>`;
+}
+
+/* ---- 1 vs 1 search: forgiving, ranked, with suggestions before you type ---- */
+const vsFold=s=>String(s||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+const _vsIx=new WeakMap();
+function vsModelKey(p){
+  const code=normCode(extractModel(f.name(p)).code||""); if(!code) return "id:"+f.id(p);
+  let key=code.replace(/KG$/,""), cv=null;
+  try{ const c=(vsRows(deptOf(p))[0]||[])[1]; cv=c?c(p):null; }catch(_){}
+  if(cv!=null && /^\d+$/.test(String(cv)) && key.endsWith(String(cv)) && key.length-String(cv).length>=6) key=key.slice(0,-String(cv).length);
+  return key;
+}
+function vsIndex(L){
+  let ix=_vsIx.get(L); if(ix && ix.n===L.length) return ix;
+  const dept=L.length?deptOf(L[0]):state.dept, R=vsRows(dept), cap=(R[0]||[]);
+  const rows=[], seen=new Set();
+  for(const p of L){
+    let cv=null; try{ cv=cap[1]?cap[1](p):null; }catch(_){}
+    const x=extractModel(f.name(p)), code=normCode(x.code||"");
+    const key=vsModelKey(p);          // one entry per model
+    if(seen.has(key)) continue; seen.add(key);
+    const specTok=R.map(r=>{ if(!r[3]||!String(r[3]).trim()) return ""; let v=null; try{ v=r[1](p); }catch(_){} return v==null?"":String(v).replace(/\.0$/,"")+String(r[3]).trim().toUpperCase().replace("LT","L"); }).join(" ");
+    let tech=[]; try{ tech=deriveTech(p,dept); }catch(_){}
+    const type=dept==="cooling"?categorize(p):(LAUNCH_CAT[p.category]||p.category||"");
+    const capTok=cv!=null?String(cv).replace(/\.0$/,"")+String(cap[3]||"").trim().toUpperCase().replace("LT","L"):"";
+    const hay=vsFold([f.name(p), ladBrand(p), type, capTok, specTok, tech.join(" ")].join(" "));
+    rows.push({p, code, brand:vsFold(ladBrand(p)), hay, ns:hay.replace(/[\s\-\/.]+/g,""), capTok, type, mine:isMyBrand(p)});
+  }
+  ix={n:L.length, rows}; _vsIx.set(L, ix); return ix;
+}
+/* who each of the owner's brands really competes with (the owner's own positioning):
+   Beko against the value brands, Whirlpool against the premium ones, Indesit on the entry shelf */
+const BRAND_PEERS={BEKO:["CANDY","HISENSE","PITSOS","MIDEA","TCL","XIAOMI"], WHIRLPOOL:["LG","BOSCH","HAIER","SAMSUNG"], INDESIT:"entry"};
+/* brand tiers from that positioning (brands not named stay unclassified, so no claim is made) */
+const BRAND_TIER=(()=>{ const t={INDESIT:0, BEKO:1, WHIRLPOOL:2};
+  BRAND_PEERS.BEKO.forEach(b=>t[b]=1); BRAND_PEERS.WHIRLPOOL.forEach(b=>t[b]=2);
+  ["SIEMENS","AEG","ELECTROLUX","MIELE","LIEBHERR","NEFF"].forEach(b=>t[b]=2); return t; })();
+const TIER_NAME=["entry","value","premium"];
+function brandTier(p){ const t=BRAND_TIER[vsFold(ladBrand(p))]; return t==null?null:t; }
+function vsPeerNote(a){ const pr=BRAND_PEERS[vsFold(ladBrand(a))]; if(!pr) return "";
+  return pr==="entry" ? "entry-shelf models first (cheapest third of the type)" : pr.map(b=>b.length<=3?b:b[0]+b.slice(1).toLowerCase()).join(", ")+" first"; }
+function vsRivals(a, ex, k){
+  const dept=deptOf(a), L=deptListOf(dept).filter(p=>f.price(p)!=null && !isClearance(p));
+  const pa=vsBest(a), ta=dept==="cooling"?categorize(a):f.category(a), mineA=isMyBrand(a);
+  const exC=new Set((ex||[]).map(id=>vsFind(id)).filter(Boolean).map(vsModelKey));
+  let pool=L.filter(p=>ladBrand(p)!==ladBrand(a) && (!mineA||!isMyBrand(p)) && (dept==="cooling"?categorize(p):f.category(p))===ta);
+  const peers=BRAND_PEERS[vsFold(ladBrand(a))];
+  let inPeer=()=>true;
+  if(Array.isArray(peers)){ const set=new Set(peers); inPeer=p=>set.has(vsFold(ladBrand(p))); }
+  else if(peers==="entry"){ const ps=pool.map(vsBest).filter(x=>x!=null).sort((x,y)=>x-y), cut=ps[Math.floor(ps.length/3)]??Infinity; inPeer=p=>vsBest(p)<=cut; }
+  let same=[]; try{ same=pool.filter(p=>sameSpecRival(dept,a,p)); }catch(_){}
+  const tag=new Set(same.map(p=>String(f.id(p))));
+  if(dept==="cooking" && !same.length){ const t=cookTier(cookingNorm(a)); const x=pool.filter(p=>cookTier(cookingNorm(p))===t); if(x.length) pool=x; }
+  const out=[], seen=new Set(exC);
+  /* the brand's real competitors first, then same specs, then nearest price */
+  pool.sort((x,y)=>(inPeer(y)-inPeer(x)) || (tag.has(String(f.id(y)))-tag.has(String(f.id(x)))) || Math.abs(vsBest(x)-pa)-Math.abs(vsBest(y)-pa));
+  for(const p of pool){ const c=vsModelKey(p); if(seen.has(c)) continue; seen.add(c); out.push({p, same:tag.has(String(f.id(p))), peer:inPeer(p)}); if(out.length>=k) break; }
+  return out;
+}
+function vsHitHTML(p, note){
+  const img=f.image(p), shops=Object.keys(vsOffers(p)).length, r=vsIndex(deptListOf(deptOf(p))).rows.find(x=>x.p===p);
+  const meta=[r&&r.type, r&&r.capTok&&r.capTok.toLowerCase().replace(/(\d)([a-z])/,"$1 $2"), shops?`${shops} shop${shops>1?"s":""}`:"", note].filter(Boolean).join(" · ");
+  return `<button data-id="${esc(String(f.id(p)))}">${img?`<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:'<span class="ph"></span>'}
+    <span style="min-width:0"><span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ladBrand(p))} ${esc(extractModel(f.name(p)).code||modelTitle(f.name(p),30))}${isMyBrand(p)?'<span class="mine">YOURS</span>':""}</span><span class="meta">${esc(meta)}</span></span><b>${vsEur(vsBest(p))}</b></button>`;
+}
+function vsSearchHTML(L, q){
+  let Q=vsFold(q).replace(/(\d)\s+(KG|L|LT|LITRES?|ΛΙΤΡΑ|CM|RPM|DB)\b/g,"$1$2").replace(/(\d)LT\b/g,"$1L").replace(/(\d),(\d)/g,"$1.$2");
+  const toks=Q.split(/\s+/).filter(Boolean), qn=Q.replace(/[\s\-\/.]+/g,"");
+  const inIds=new Set(VS.ids.map(String)), hits=[];
+  for(const r of vsIndex(L).rows){
+    if(inIds.has(String(f.id(r.p)))) continue;
+    if(!toks.every(t=>r.hay.includes(t)||r.ns.includes(t.replace(/[\-\/.]/g,"")))) continue;
+    let s=0; if(r.code && qn.length>=3){ if(r.code===qn) s+=1000; else if(r.code.startsWith(qn)) s+=500; else if(r.code.includes(qn)) s+=300; }
+    if(toks.some(t=>r.brand===t)) s+=50; if(r.mine) s+=10;
+    hits.push({p:r.p, s});
+  }
+  hits.sort((a,b)=>b.s-a.s || (vsBest(a.p)||1e9)-(vsBest(b.p)||1e9));
+  if(!hits.length) return `<div style="padding:10px;color:var(--ink-soft);font-size:13px">No model matches “${esc(q)}”. Try a brand, part of the code, or a size like “9kg”.</div>`;
+  return `<div class="grp">${hits.length>12?`12 of ${hits.length} matches, cheapest first`:`${hits.length} match${hits.length>1?"es":""}`}</div>`+hits.slice(0,12).map(h=>vsHitHTML(h.p)).join("");
+}
+function vsSuggestHTML(L){
+  const a=vsFind(VS.rep!=null?VS.ids[VS.rep===0?1:0]:VS.ids[0]);
+  if(a){ const rv=vsRivals(a, VS.ids, 8); if(!rv.length) return "";
+    const pn=vsPeerNote(a), ta=brandTier(a), pa=vsBest(a);
+    let up="";
+    if(ta!=null && ta<2 && pa){
+      const shown=new Set(rv.map(x=>String(f.id(x.p))));
+      const hi=vsRivals(a, VS.ids, 2000).filter(x=>!shown.has(String(f.id(x.p))) && (brandTier(x.p)??-1)>ta && vsBest(x.p)<=pa*1.1)
+        .sort((x,y)=>(y.same-x.same)||(vsBest(x.p)-vsBest(y.p))).slice(0,4);
+      if(hi.length) up=`<div class="grp">Higher-tier brands at a similar price (within 10%)</div>`+hi.map(x=>{ const d=vsBest(x.p)-pa;
+        return vsHitHTML(x.p, [TIER_NAME[brandTier(x.p)], d<=0?`${vsEur(-d)} cheaper`:`only ${vsEur(d)} more`, x.same?"same specs":""].filter(Boolean).join(" · ")); }).join("");
+    }
+    return `<div class="grp">Rivals of ${esc(ladBrand(a))} ${esc(extractModel(f.name(a)).code||"")} · ${esc(pn?pn+", ":"")}same specs, nearest price</div>`
+      + rv.map(x=>vsHitHTML(x.p, [x.same?"same specs":"", pn&&!x.peer?"other brand":""].filter(Boolean).join(" · "))).join("")+up; }
+  const mine=vsIndex(L).rows.filter(r=>r.mine).sort((x,y)=>Object.keys(vsOffers(y.p)).length-Object.keys(vsOffers(x.p)).length).slice(0,8);
+  return mine.length?`<div class="grp">Your models · or type a brand, code or size</div>`+mine.map(r=>vsHitHTML(r.p)).join(""):"";
+}
+</script>
 </body>
 </html>

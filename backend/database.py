@@ -243,6 +243,9 @@ class DeviceCode(Base):
     expires_at = Column(DateTime, nullable=False)
     attempts = Column(Integer, default=0)
     used = Column(Boolean, default=False)
+    # set only when the email couldn't be sent: shown to admins on the Access page
+    # until it is used or expires, so they can pass it on in person
+    shown_code = Column(String, nullable=True)
 
 
 class LoginEvent(Base):
@@ -313,6 +316,9 @@ def init_db():
                 conn.execute(text("ALTER TABLE products ADD COLUMN pdp_specs TEXT"))
             if "pdp_specs_at" not in cols:
                 conn.execute(text("ALTER TABLE products ADD COLUMN pdp_specs_at DATETIME"))
+            dcols = {row[1] for row in conn.execute(text("PRAGMA table_info(device_codes)"))}
+            if dcols and "shown_code" not in dcols:
+                conn.execute(text("ALTER TABLE device_codes ADD COLUMN shown_code VARCHAR"))
             # speed up latest-price lookups on existing databases
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_ph_pid_scraped ON price_history (product_id, scraped_at)"))
             conn.commit()

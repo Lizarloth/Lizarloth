@@ -397,9 +397,10 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
                       "If this wasn't you, change your password and tell the Pricedge owner.")
             except Exception as e:
                 print(f"⚠ device code email to {u.email} failed: {e}", flush=True)
-                db.delete(rec)          # an email that never left doesn't count towards the limit
+                # the email couldn't leave: the code waits on the admins' Access page instead
+                rec.shown_code = c
                 db.commit()
-                raise HTTPException(502, "The code could not be sent. Try again in a minute.")
+                return {"need_code": True, "minutes": CODE_MINUTES, "via": "owner"}
             return {"need_code": True, "minutes": CODE_MINUTES}
         rec = (db.query(DeviceCode).filter(DeviceCode.user_id == u.id, DeviceCode.device_id == device_id,
                                            DeviceCode.used == False)  # noqa: E712
@@ -413,6 +414,7 @@ def auth_login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
             db.commit()
             raise HTTPException(401, "That code isn't right. Check the email and try again.")
         rec.used = True
+        rec.shown_code = None
     new_device = not known
     if not known:
         db.add(KnownDevice(user_id=u.id, device_id=device_id,
@@ -530,6 +532,24 @@ def require_admin(request: Request):
     if su and su[1] and su[2] == "admin":
         return su[3]
     raise HTTPException(403, "Only an admin can do this")
+
+
+@router.get("/admin/codes")
+def admin_codes(who=Depends(require_admin), db: Session = Depends(get_db)):
+    """Sign-in codes that couldn't be emailed and are still valid (newest first)."""
+    now = datetime.utcnow()
+    rows = (db.query(DeviceCode, User).join(User, User.id == DeviceCode.user_id)
+            .filter(DeviceCode.shown_code != None, DeviceCode.used == False,  # noqa: E711,E712
+                    DeviceCode.expires_at > now)
+            .order_by(DeviceCode.created_at.desc()).all())
+    out, seen = [], set()
+    for d, u in rows:                 # only the newest code per person and device counts
+        if (d.user_id, d.device_id) in seen:
+            continue
+        seen.add((d.user_id, d.device_id))
+        out.append({"email": u.email, "name": u.name, "code": d.shown_code,
+                    "minutes_left": max(0, int((d.expires_at - now).total_seconds() // 60))})
+    return out
 
 
 @router.get("/admin/users")
