@@ -81,6 +81,12 @@ reduced-motion.
   spin speed + colour + price band (EUR 50/100) where other shops list 2+ models; "price
   hole" vs "not stocked"; "your fit" = own models in that slot sold elsewhere. A spec a
   listing leaves out counts as "could be anything" so missing specs don't fake a gap.
+- Shop channels (build S77): `SHOP_CHANNEL` in index.html: Kotsovolos, Plaisio, Public =
+  retailers; Apothema = online store; Praktiker = DIY. Shops are compared only within their
+  channel (owner's rule): parity spread / parity breaks on the brand pages, 1 vs 1 "best
+  retailer price" (other channels named separately), and Shelf opportunities (switchable
+  to all shops). Shelf opportunities slots are user-built: type & size always, plus spin
+  speed, colour, energy class, one technology ("with X") and price band (any/50/100/200).
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
