@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-04-S75</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-04-S76</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -1995,6 +1995,17 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
       <div style="overflow-x:auto"><table>
         <thead><tr><th>Segment</th><th style="text-align:right">Rival models</th><th>Main rival brands</th><th style="text-align:right">Rival prices (min · median · max)</th><th style="text-align:right">Your models</th><th style="text-align:right" title="Your median price against the rivals' median">You vs rivals</th><th>Status</th></tr></thead>
         <tbody id="gpTable"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="opCard" style="margin-top:18px">
+      <h3><span class="dot" style="background:var(--cobalt)"></span>Shelf opportunities by retailer <span id="opScope" style="font-weight:500;color:var(--ink-soft);font-size:13px"></span></h3>
+      <p style="font-size:12.5px;color:var(--ink-soft);margin:-6px 0 10px">Slots a shop leaves empty (same specs, colour and price band) while other shops sell models there, and which of your models could fill them.</p>
+      <details class="how"><summary>How this is measured</summary><p>Today's listings, one row per model and shop. A slot is the segment (type, size, and for washers the spin speed) plus colour and a price band. A slot is an opportunity at a shop when that shop lists nothing in it while other shops list at least the chosen number of models there. <b>Price hole</b>: the shop sells this segment but has nothing in this price band (its nearest prices either side are shown). <b>Not stocked</b>: the shop has nothing in this segment at all. <b>Your fit</b>: your models in the same segment and colour priced in that band at another shop, but not listed at this one. Models without size specs or colour are left out, so a slot may be less empty than it looks: open the shop's page before pitching.</p></details>
+      <div class="catbar" id="opChips" style="margin:10px 0"></div>
+      <div class="grid metrics" id="opMetrics"></div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Shop</th><th>Slot</th><th>At this shop</th><th>Elsewhere</th><th>Your fit</th></tr></thead>
+        <tbody id="opTable"></tbody>
       </table></div>
     </div>
   </section>
@@ -3938,7 +3949,7 @@ function renderAll(){
   if(vis("page-vs") && typeof renderVs==="function") safeRender("vs",renderVs);
   if(vis("page-promofreq")) safeRender("promofreq",renderPromoFreq);
   if(vis("page-shelf")) safeRender("shelf",renderShelf);
-  if(vis("page-gaps")) safeRender("gaps",renderGaps);
+  if(vis("page-gaps")){ safeRender("gaps",renderGaps); safeRender("shelfops",renderShelfOps); }
   if(vis("page-perception")) safeRender("perception",renderPerception);
   if(vis("page-products")) safeRender("products",renderProducts);
   if(vis("page-about")) safeRender("about",renderAbout);
@@ -6038,6 +6049,97 @@ function renderGaps(){
   }).join("") || `<tr><td colspan="7" style="color:var(--ink-soft);padding:24px;text-align:center">${F.show==="gaps"?"No gaps — you have a model in every segment with "+F.min+"+ rival models.":"No segments match."}</td></tr>`;
 }
 
+/* ---- Shelf opportunities: per shop, empty slots (segment + colour + price band)
+   that other shops fill, and your models that could go there. */
+const opFilter={site:"all", band:100, min:2, fit:false, kind:"all"};
+function renderShelfOps(){
+  const tbody=document.getElementById("opTable"); if(!tbody) return;
+  const F=opFilter, dept=state.dept, seg=GAP_SEG[dept];
+  const chip=(k,v,label,on)=>`<button class="chip ${on?'on':''}" data-op="${k}" data-pv="${v}">${label}</button>`;
+  const sep='<span style="width:1px;background:var(--line);margin:0 4px"></span>';
+  const sites=LIVE_SITES.slice();
+  if(F.site!=="all" && !sites.includes(F.site)) F.site="all";
+  document.getElementById("opChips").innerHTML =
+    chip("site","all","All shops",F.site==="all") + sites.map(x=>chip("site",x,SITE_LABEL[x]||x,F.site===x)).join("") + sep
+    + chip("band",50,"€50 bands",F.band===50) + chip("band",100,"€100 bands",F.band===100) + sep
+    + chip("min",2,"2+ models elsewhere",F.min===2) + chip("min",3,"3+",F.min===3) + sep
+    + chip("kind","all","Both",F.kind==="all") + chip("kind","hole","Price holes",F.kind==="hole") + chip("kind","none","Not stocked",F.kind==="none") + sep
+    + chip("fit",F.fit?0:1,"Only where you have a model",F.fit);
+  if(!seg){ tbody.innerHTML=`<tr><td colspan="5" style="color:var(--ink-soft);padding:24px;text-align:center">No segment rules for this department.</td></tr>`; return; }
+  // one entry per model: its segment (base key), spin speed and colour when known, its price at each shop.
+  // A detail a shop leaves out counts as "could be anything", so a model never looks missing for want of a spec.
+  const S=new Map();
+  for(const m of smRows(deptList())){
+    const g=seg(m.s); if(!g) continue;
+    const parts=g.parts.filter(x=>!/^front-load$/i.test(x)).map(x=>/^top-load$/i.test(x)?"Top-load":x);      // front-load is the default; only top-load sets a segment apart
+    let rpm=null;
+    if(dept==="laundry"){ const n=laundryNorm(m.s); if(n.type!=="dryer" && n.rpm){ rpm=n.rpm<100?Math.round(n.rpm*1000):Math.round(n.rpm); if(rpm<400||rpm>2000) rpm=null; } }
+    const col=g.colourOk?(m.col||null):"-";
+    const sp={};
+    for(const q of (m.members&&m.members.length?m.members:[m.b])){ const pr=f.price(q), st=f.site(q);
+      if(pr!=null && sites.includes(st) && !isClearance(q) && (sp[st]==null||pr<sp[st])) sp[st]=pr; }
+    if(!Object.keys(sp).length) continue;
+    const k=parts.join(" · "), e=S.get(k)||[]; e.push({m, sp, rpm, col, mine:isMyBrand(m.b)}); S.set(k,e);
+  }
+  const fits=(x,rpm,col)=>(rpm==null||x.rpm==null||x.rpm===rpm) && (col==="-"||x.col==null||x.col===col);
+  const W=F.band, bandOf=v=>Math.floor(v/W)*W, eur=v=>"€"+Math.round(v).toLocaleString("el-GR");
+  const nameOf=x=>`${esc(smBrand(x.m.b)||"")} ${esc(extractModel(f.name(x.m.b)).code||modelTitle(f.name(x.m.b),24))}`;
+  const ops=[];
+  for(const R of (F.site==="all"?sites:[F.site])){
+    for(const [k0,list] of S){
+      const away=list.filter(x=>x.sp[R]==null && x.col!=null);   // evidence: colour must be known
+      if(away.length<F.min) continue;
+      const byBand=new Map();
+      for(const x of away){ const pr=Math.min(...Object.values(x.sp)), b=bandOf(pr), key=b+"|"+(x.rpm||"")+"|"+x.col;
+        const a=byBand.get(key)||{b, rpm:x.rpm, col:x.col, ev:[]}; a.ev.push({...x, pr}); byBand.set(key,a); }
+      // models with no spin speed stated also count towards every speed of their band and colour
+      for(const a of byBand.values()) if(a.rpm!=null) for(const o of byBand.values()) if(o.rpm==null && o.b===a.b && o.col===a.col) a.ev.push(...o.ev);
+      for(const {b, rpm, col, ev} of byBand.values()){
+        if(ev.length<F.min) continue;
+        if(rpm==null && [...byBand.values()].some(o=>o.rpm!=null && o.b===b && o.col===col && o.ev.length>=F.min)) continue;  // shown under its speed
+        const atR=list.filter(x=>x.sp[R]!=null && fits(x,rpm,col)).map(x=>x.sp[R]).sort((a,c)=>a-c);
+        if(atR.some(v=>v>=b && v<b+W)) continue;            // the shop already has something there
+        const k=[k0, rpm?rpm+" rpm":"", col!=="-"?col:""].filter(Boolean).join(" · ");
+        const kind=atR.length?"hole":"none";
+        if(F.kind!=="all" && F.kind!==kind) continue;
+        const shops=new Set(ev.flatMap(x=>Object.keys(x.sp)));
+        const fit=ev.filter(x=>x.mine).sort((a,b)=>a.pr-b.pr);
+        const near=fit.length?[]:list.filter(x=>x.mine && x.sp[R]==null && fits(x,rpm,col)).map(x=>({...x, pr:Math.min(...Object.values(x.sp))}))
+          .sort((a,c)=>Math.abs(a.pr-(b+W/2))-Math.abs(c.pr-(b+W/2))).slice(0,1);
+        if(F.fit && !fit.length) continue;
+        ops.push({R, k, b, kind, ev:ev.sort((a,c)=>a.pr-c.pr), shops:[...shops], fit, near,
+          below:atR.filter(v=>v<b).pop(), above:atR.find(v=>v>=b+W), atN:atR.length,
+          score:ev.length + 1.5*shops.size + (fit.length?4:0) + (kind==="hole"?1:0)});
+      }
+    }
+  }
+  ops.sort((a,b)=>b.score-a.score || b.ev.length-a.ev.length);
+  const m1=(label,val,foot,cls)=>`<div class="stat-card ${cls}"><div class="metric-value">${val}</div><div class="metric-label">${label}</div><div class="metric-foot">${foot}</div></div>`;
+  document.getElementById("opMetrics").innerHTML =
+    m1("Empty slots", ops.length, `with ${F.min}+ models at other shops`, "sc-blue")
+    + m1("You have a model for", ops.filter(o=>o.fit.length).length, "listed elsewhere, not at that shop", "sc-aqua")
+    + m1("Price holes", ops.filter(o=>o.kind==="hole").length, "shop sells the segment, not this band", "sc-mint")
+    + m1("Not stocked", ops.filter(o=>o.kind==="none").length, "shop has nothing in the segment", "sc-heat");
+  const sc=document.getElementById("opScope"); if(sc) sc.textContent=`· ${DEPT_NAME[dept]||""} · strongest first`;
+  const pill=st=>`<span class="pill ${SITE_PILL[st]||"na"}">${esc(SITE_LABEL[st]||st)}</span>`;
+  tbody.innerHTML = ops.slice(0,120).map(o=>{
+    const bc={}; o.ev.forEach(x=>{ const b=smBrand(x.m.b)||"Other"; bc[b]=(bc[b]||0)+1; });
+    const brands=Object.entries(bc).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([b,n])=>`${esc(b)} ${n}`).join(", ");
+    const here=o.kind==="none"?`<span style="color:var(--heat);font-weight:600">Not stocked</span><div style="font-size:11.5px;color:var(--ink-soft)">nothing in this segment</div>`
+      :`<span style="color:#9C5600;font-weight:600">Price hole</span><div style="font-size:11.5px;color:var(--ink-soft);white-space:nowrap">${o.atN} model${o.atN>1?"s":""} · ${o.below!=null?eur(o.below):"nothing below"} → ${o.above!=null?eur(o.above):"nothing above"}</div>`;
+    const list=o.ev.slice(0,12).map(x=>`<div style="font-size:12px;padding:2px 0"><a class="rl" href="#" data-model="${esc(String(f.id(x.m.b)))}">${nameOf(x)}</a>${x.mine?' <span style="color:var(--cobalt);font-weight:700">★</span>':""} <b>${eur(x.pr)}</b> <span style="color:var(--ink-soft)">${Object.keys(x.sp).map(st=>SITE_LABEL[st]||st).join(", ")}</span></div>`).join("")
+      + (o.ev.length>12?`<div style="font-size:11.5px;color:var(--ink-soft)">+${o.ev.length-12} more</div>`:"");
+    const fit=o.fit.length?o.fit.slice(0,3).map(x=>`<div style="font-size:12.5px"><a class="rl" href="#" data-model="${esc(String(f.id(x.m.b)))}"><b>${nameOf(x)}</b></a> ${eur(x.pr)} <span style="color:var(--ink-soft)">at ${Object.keys(x.sp).map(st=>SITE_LABEL[st]||st).join(", ")}</span></div>`).join("")
+      : o.near.length?`<div style="font-size:12px;color:var(--ink-soft)">None in this band. Nearest of yours: <a class="rl" href="#" data-model="${esc(String(f.id(o.near[0].m.b)))}">${nameOf(o.near[0])}</a> ${eur(o.near[0].pr)}</div>`
+      : `<div style="font-size:12px;color:var(--ink-soft)">No model of yours in this segment: a range idea</div>`;
+    return `<tr><td>${pill(o.R)}</td>
+      <td><b>${esc(o.k)}</b><div style="font-size:12px;color:var(--ink-soft);white-space:nowrap">${eur(o.b)}–${eur(o.b+W-1)}</div></td>
+      <td>${here}</td>
+      <td><details><summary style="cursor:pointer;font-size:12.5px"><b>${o.ev.length} model${o.ev.length>1?"s":""}</b> at ${o.shops.map(st=>esc(SITE_LABEL[st]||st)).join(", ")}<div style="font-size:11.5px;color:var(--ink-soft)">${brands} · ${eur(o.ev[0].pr)}–${eur(o.ev[o.ev.length-1].pr)}</div></summary>${list}</details></td>
+      <td>${fit}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" style="color:var(--ink-soft);padding:24px;text-align:center">No empty slots with these filters.</td></tr>`;
+}
+
 let brandFilter = "ALL";
 
 /* Group products into size segments: heightBracket × widthBand (× subcategory).
@@ -7260,6 +7362,8 @@ on("bprSearch","input",e=>{ BPR.q=e.target.value; BPR.n=20; bpReaderRender(); })
 on("bprList","click",e=>{ if(e.target.closest("[data-bprmore]")){ BPR.n+=20; bpReaderRender(); return; }
   if(e.target.closest("[data-model]")) bpReaderClose(); });
 on("shChips","click",e=>{ const c=e.target.closest("[data-sh]"); if(!c) return; shFilter[c.dataset.sh]=c.dataset.pv; renderShelf(); });
+on("opChips","click",e=>{ const c=e.target.closest("[data-op]"); if(!c) return;
+  const k=c.dataset.op; opFilter[k] = (k==="band"||k==="min") ? +c.dataset.pv : k==="fit" ? c.dataset.pv==="1" : c.dataset.pv; renderShelfOps(); });
 on("gpChips","click",e=>{ const c=e.target.closest("[data-gp]"); if(!c) return;
   const k=c.dataset.gp; gpFilter[k] = k==="min" ? +c.dataset.pv : k==="colour" ? c.dataset.pv==="1" : c.dataset.pv; renderGaps(); });
 on("pfChips","click",e=>{ const c=e.target.closest("[data-pf]"); if(!c) return;
@@ -8028,7 +8132,7 @@ function smRows(list){
     e.members.push(...members); byCode.set(k,e);
   }
   return [...byCode.values()].map(e=>({b:e.best, s:e.members.reduce((a,c)=>nSpecs(c)>nSpecs(a)?c:a, e.best),
-                                       col:specMatchColour([e.best, ...e.members])}));
+                                       col:specMatchColour([e.best, ...e.members]), members:e.members}));
 }
 async function exportSpecMatch(){
   if(state.demo){ alert("Demo data — connect the backend to export."); return; }

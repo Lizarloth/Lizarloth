@@ -76,10 +76,17 @@ reduced-motion.
   Pitsos, Midea, TCL, Xiaomi (value); Whirlpool vs LG, Bosch, Haier, Samsung (premium);
   Indesit entry shelf (`BRAND_PEERS` / `BRAND_TIER` in index.html). A higher-tier brand
   priced within 8% of (or below) a lower-tier one is flagged.
-- Email sign-in codes: Railway Hobby blocks SMTP, so emails fail. Proper fix pending:
-  a Brevo account and `BREVO_API_KEY` in Railway. Until then, when the email fails the
-  code is shown on the owner's Access page ("Sign-in codes waiting",
-  `GET /api/admin/codes`, column `device_codes.shown_code`), to pass on in person.
+- Shelf opportunities (4 Dec 2026, build S76), on the Segments & gaps page
+  (`renderShelfOps`): per shop, empty slots = segment (GAP_SEG, front-load dropped) +
+  spin speed + colour + price band (EUR 50/100) where other shops list 2+ models; "price
+  hole" vs "not stocked"; "your fit" = own models in that slot sold elsewhere. A spec a
+  listing leaves out counts as "could be anything" so missing specs don't fake a gap.
+- Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
+  (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
+  `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
+  keys is off because Railway's IP changes). Check with `GET /api/admin/email-status` and
+  `POST /api/admin/email-test` (admin). If a send fails, the code is shown on the owner's
+  Access page ("Sign-in codes waiting", `GET /api/admin/codes`).
 - BestPrice: its MCP terms forbid automated price monitoring without written
   permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance
