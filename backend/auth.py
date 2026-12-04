@@ -225,6 +225,7 @@ class _SMTP4_SSL(smtplib.SMTP_SSL):
 def _send_brevo(to: str, subject: str, body: str):
     """Brevo's web API (HTTPS), for when SMTP is blocked. MAIL_FROM must be a sender verified in Brevo."""
     import json as _json
+    import urllib.error
     import urllib.request
     from email.utils import parseaddr
     name, addr = parseaddr(MAIL_FROM)
@@ -233,12 +234,32 @@ def _send_brevo(to: str, subject: str, body: str):
     req = urllib.request.Request("https://api.brevo.com/v3/smtp/email", data=data, method="POST",
                                  headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json",
                                           "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        if r.status >= 300:
-            raise RuntimeError(f"Brevo answered {r.status}")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            if r.status >= 300:
+                raise RuntimeError(f"Brevo answered {r.status}")
+    except urllib.error.HTTPError as e:   # Brevo says why in the body (bad key, sender not allowed, account not active...)
+        try:
+            why = e.read().decode("utf-8", "replace")[:400]
+        except Exception:
+            why = ""
+        raise RuntimeError(f"Brevo answered {e.code}: {why}")
+
+
+_MAIL_LAST = {"ok_at": None, "error": None, "error_at": None}
 
 
 def _send(to: str, subject: str, body: str):
+    try:
+        _send_now(to, subject, body)
+        _MAIL_LAST["ok_at"] = datetime.utcnow().isoformat(timespec="seconds")
+    except Exception as e:
+        _MAIL_LAST["error"] = str(e)[:500]
+        _MAIL_LAST["error_at"] = datetime.utcnow().isoformat(timespec="seconds")
+        raise
+
+
+def _send_now(to: str, subject: str, body: str):
     if not EMAIL_ENABLED:
         raise RuntimeError("email is not configured")
     if BREVO_API_KEY:
@@ -550,6 +571,29 @@ def admin_codes(who=Depends(require_admin), db: Session = Depends(get_db)):
         out.append({"email": u.email, "name": u.name, "code": d.shown_code,
                     "minutes_left": max(0, int((d.expires_at - now).total_seconds() // 60))})
     return out
+
+
+@router.get("/admin/email-status")
+def admin_email_status(who=Depends(require_admin)):
+    """How email is set up and how the last send went (never shows the key itself)."""
+    from email.utils import parseaddr
+    return {"enabled": EMAIL_ENABLED, "via": "brevo" if BREVO_API_KEY else ("smtp" if SMTP_HOST else None),
+            "brevo_key_looks_ok": BREVO_API_KEY.startswith("xkeysib-") if BREVO_API_KEY else None,
+            "from_address": parseaddr(MAIL_FROM)[1] or None,
+            "last_ok_at": _MAIL_LAST["ok_at"], "last_error": _MAIL_LAST["error"], "last_error_at": _MAIL_LAST["error_at"]}
+
+
+@router.post("/admin/email-test")
+def admin_email_test(who=Depends(require_admin)):
+    """Send one test email to the admins and report the result."""
+    to = [a for a in ADMIN_EMAILS if a][:1]
+    if not to:
+        raise HTTPException(400, "ADMIN_EMAILS is empty")
+    try:
+        _send(to[0], "Pricedge: test email", "If you can read this, Pricedge can send sign-in codes by email.")
+        return {"sent": True}
+    except Exception as e:
+        return {"sent": False, "error": str(e)[:500]}
 
 
 @router.get("/admin/users")
