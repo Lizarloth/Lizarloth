@@ -87,6 +87,10 @@ reduced-motion.
   retailer price" (other channels named separately), and Shelf opportunities (switchable
   to all shops). Shelf opportunities slots are user-built: type & size always, plus spin
   speed, colour, energy class, one technology ("with X") and price band (any/50/100/200).
+  Each slot is rated Strong / Worth a look / Weak (build S78, owner: an empty slot may just
+  not sell): gap inside the shop's range (+, needs 3+ models and close neighbours) vs above
+  its dearest (-), at all peer shops, review counts, ready stock vs order-only, listed for
+  months, own price vs slot median. Reasons are listed under each slot; weak hidden by default.
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
