@@ -91,6 +91,12 @@ reduced-motion.
   not sell): gap inside the shop's range (+, needs 3+ models and close neighbours) vs above
   its dearest (-), at all peer shops, review counts, ready stock vs order-only, listed for
   months, own price vs slot median. Reasons are listed under each slot; weak hidden by default.
+- Assortment ladder "Retailers" view (5 Dec 2026, build S79, `ladRetailHTML`): shops side by
+  side per price band (each shop's own price) or size, all brands or the chosen ones: model
+  count, own models, median price, quality mix (spin 1400+, energy class in the best ~30%,
+  No Frost / heat pump, then technologies held by 15-85% of models). Technology shares use
+  only models with Kotsovolos' feature list (`__tech`), the one shop that publishes it, so
+  all shops use the same source; ▲▼ = 15+ points vs the other retailers (retailers only).
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
