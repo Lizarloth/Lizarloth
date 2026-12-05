@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-04-S78</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-05-S79</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -9162,7 +9162,7 @@ let _ph=0,_pl=0;
    one shop), with key specs. Up to three more brands interleave so you can
    see where ranges overlap and where a brand stands alone.
    ========================================================= */
-const LAD={dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", hl:"none", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
+const LAD={rRows:"price", rScope:"all", rCell:null, dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", hl:"none", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
 const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF","#B7E35A","#C79BFF"];
 const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4","#5E8E1E","#7B4FC4"];
 function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
@@ -9228,8 +9228,9 @@ function renderLadder(){
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
     ${LAD.compare.length<5&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
-    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="shelves" aria-pressed="${LAD.view==="shelves"}">Price bands</button><button data-view="map" aria-pressed="${LAD.view==="map"}">Price map</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button></div></div>`;
+    <span style="flex:1"></span><div class="lad-view" role="group" aria-label="View"><button data-view="shelves" aria-pressed="${LAD.view==="shelves"}">Price bands</button><button data-view="map" aria-pressed="${LAD.view==="map"}">Price map</button><button data-view="list" aria-pressed="${LAD.view==="list"}">List</button><button data-view="retail" aria-pressed="${LAD.view==="retail"}">Retailers</button></div></div>`;
 
+  if(LAD.view==="retail"){ host.innerHTML=ctl+ladRetailHTML(all, chosen, b=>ladCol(chosen.indexOf(b))); ladBind(host); return; }
   if(!rows.length){ host.innerHTML=ctl+'<div class="lad-empty">No models for this choice. Try another type or shop.</div>'; ladBind(host); return; }
 
   // summary cards: range per brand, and how much of the primary range each rival covers
@@ -9304,6 +9305,105 @@ function renderLadder(){
   host.innerHTML=ctl+`<div class="lad-sum">${sum}</div>${LAD.view==="map"?"":`<div class="lad-lanes">${lanes}${axis}</div>`}${body}`;
   ladBind(host);
   if(LAD.view==="stairs") requestAnimationFrame(()=>ladEdge(host, chosen.map(col), chosen));
+}
+/* ---------- Retailers view: the shops side by side, per price band or size,
+   with each shop's quality mix (spin speed, energy class, key technologies).
+   Retailers are compared with each other; the online store and DIY shown apart. ---------- */
+function ladEnRank(e){ const m=/^([A-G])(\+*)$/.exec(String(e||"").toUpperCase().replace(/\s/g,"")); return m? (m[1].charCodeAt(0)-65)*4 - m[2].length : null; }
+function ladSizeOf(src){
+  try{
+    if(state.dept==="laundry"){ const n=laundryNorm(src), kg=n.type==="dryer"?n.dry_kg:n.wash_kg; return kg?{k:kg+" kg", o:+kg}:null; }
+    if(state.dept==="dishwashing"){ const n=dishNorm(src); return n.settings?{k:n.settings+" settings", o:+n.settings}:null; }
+    if(state.dept==="cooking"){ const n=cookingNorm(src), byLt=n.type==="oven"||n.type==="microwave", bands=byLt?COOK_LT_BANDS:COOK_WIDTH_BANDS, b=cookBand(bands, byLt?n.lt:n.width);
+      if(!b) return null; const i=bands.findIndex(x=>x[0]===b); return {k:bands[i][1], o:i}; }
+    const n=src.__norm||normalize(src), l=capBandLabel(n.capacity); if(!l) return null;
+    return {k:l, o:CAP_BANDS.findIndex(x=>x[2]===l)};
+  }catch(_){ return null; }
+}
+function ladRetailHTML(all, chosen, col){
+  const dept=state.dept, mineSet=new Set(myBrandsFor(dept).map(b=>b.toUpperCase().replace(/\s/g,"")));
+  const isMine=b=>mineSet.has(String(b).toUpperCase().replace(/\s/g,""));
+  const poolT=all.filter(p=>LAD.type==="any" || ladType(p)===LAD.type);
+  const sites=LIVE_SITES.slice().sort((a,b)=>(chanOf(a)==="retail"?0:1)-(chanOf(b)==="retail"?0:1));
+  // one entry per model: the richest spec sheet, its technologies, its price at each shop
+  const nS=q=>Object.keys(f.specs(q)||{}).length;
+  let models=benchDedupe(poolT).map(r=>{ const mem=[r.p, ...(r.others||[])], src=mem.reduce((a,c)=>nS(c)>nS(a)?c:a, r.p);
+    let tech=[]; try{ tech=deriveTech(src, dept)||[]; }catch(_){}
+    const at={}; for(const q of mem){ const st=normSite(f.site(q)), pr=f.price(q); if(pr>0 && (!at[st]||pr<at[st].pr)) at[st]={pr, q}; }
+    // technology data is "known" only when some listing of the model describes its features (some shops list none)
+    // (only Kotsovolos pages carry a full feature list, so shares use models with that list, the same source for every shop)
+    const techKnown=mem.some(q=>(f.specs(q)||{}).__tech);
+    return {b:ladBrand(r.p), src, tech, techKnown, at, size:ladSizeOf(src), en:ladEnRank(ladEnergy(src))}; });
+  if(LAD.tech!=="any") models=models.filter(m=>m.tech.includes(LAD.tech));
+  if(LAD.rScope==="chosen") models=models.filter(m=>chosen.includes(m.b));
+  if(!models.length) return '<div class="lad-empty">No models for this choice.</div>';
+  // quality markers for this department / type: a few fixed ones, then its commonest real technologies
+  const MK=[];
+  if(dept==="laundry"){
+    const lt=t=>{ try{ return laundryNorm(t).type; }catch(_){ return ""; } };
+    const washers=models.filter(m=>lt(m.src)!=="dryer").length, dryers=models.length-washers;
+    if(washers>=models.length/2) MK.push({k:"1400+ rpm", t:m=>{ const n=laundryNorm(m.src); let r=n.rpm; if(!r) return null; if(r<100) r*=1000; return r>=1400; }});
+    if(dryers>=models.length/2) MK.push({k:"Heat pump", t:m=>{ const h=laundryNorm(m.src).heat_pump; return h==="yes"?true:h==="no"?false:(m.tech.includes("Heat pump")||null); }});
+  }
+  if(dept==="cooling") MK.push({k:"No Frost", t:m=>{ const c=(m.src.__norm||normalize(m.src)).cooling; return c?/no ?frost/i.test(c):null; }});
+  const ens=models.map(m=>m.en).filter(v=>v!=null).sort((a,b)=>a-b);
+  if(ens.length>=5){ const cut=ens[Math.floor(ens.length*0.3)], lab=(()=>{ const L=String.fromCharCode(65+Math.floor((cut+3)/4)), pl=((Math.floor((cut+3)/4))*4)-cut; return L+"+".repeat(Math.max(0,pl)); })();
+    MK.push({k:`Energy ${lab}+ or better`.replace("+ or better"," or better").replace(" or better","≥").replace(/^Energy (.*)≥$/,"Energy ≥ $1"), t:m=>m.en==null?null:m.en<=cut}); }
+  // technologies that tell models apart: held by 15-85% of the models with a full feature list
+  const kn=models.filter(m=>m.techKnown), tc={}; kn.forEach(m=>m.tech.forEach(t=>tc[t]=(tc[t]||0)+1));
+  const fixed=new Set(MK.map(x=>x.k.toLowerCase()));
+  Object.entries(tc).filter(([t,n])=>!TECH_MINOR.has(t) && !fixed.has(t.toLowerCase()) && kn.length>=5 && n>=kn.length*0.15 && n<=kn.length*0.85)
+    .sort((a,b)=>b[1]-a[1]).slice(0, 6-MK.length).forEach(([t])=>MK.push({k:t, t:m=>m.tech.includes(t)?true:(m.techKnown?false:null)}));
+  // rows: price bands (by each shop's own price) or sizes
+  const allPr=models.flatMap(m=>Object.values(m.at).map(x=>x.pr)), lo=Math.min(...allPr), hi=Math.max(...allPr);
+  const step=[50,100,200,250,500,1000,2000].find(w=>(hi-lo)/w<=12)||5000;
+  const rowOf=(m,st)=> LAD.rRows==="size" ? (m.size?m.size.k:null) : (()=>{ const a=Math.floor(m.at[st].pr/step)*step; return a; })();
+  const rowKeys=new Map();
+  for(const m of models) for(const st of Object.keys(m.at)){ if(!sites.includes(st)) continue; const k=rowOf(m,st); if(k==null) continue;
+    if(!rowKeys.has(k)) rowKeys.set(k, LAD.rRows==="size"?m.size.o:k); }
+  const rowsK=[...rowKeys.entries()].sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+  const rowLabel=k=> LAD.rRows==="size" ? k : `${ladEur(k)}–${ladEur(k+step-1)}`;
+  // cells
+  const cell=(st,k)=>{ const L=models.filter(m=>m.at[st] && (k==="__all"||rowOf(m,st)===k));
+    const pr=L.map(m=>m.at[st].pr);
+    const mk=MK.map(x=>{ const v=L.map(x.t).filter(y=>y!=null); return v.length?{n:v.filter(Boolean).length, of:v.length}:null; });
+    return {L, n:L.length, mine:L.filter(m=>isMine(m.b)).length, med:pr.length?_med(pr):null, mk,
+      ch:chosen.map(b=>L.filter(m=>m.b===b).length)}; };
+  const rowsAll=["__all", ...rowsK];
+  const grid=rowsAll.map(k=>({k, c:Object.fromEntries(sites.map(st=>[st, cell(st,k)]))}));
+  const pct=v=>v?Math.round(v.n/v.of*100):null;
+  const td=(st,k,c,row)=>{
+    if(!c.n) return `<td class="lr-c empty">–</td>`;
+    const peers=chanOf(st)==="retail"?sites.filter(x=>x!==st && chanOf(x)==="retail"):[];
+    const bars=MK.map((x,i)=>{ const v=c.mk[i]; if(!v) return `<div class="lr-m"><span>${esc(x.k)}</span><i></i><b class="na">?</b></div>`;
+      const p=pct(v); let arrow="";
+      const pv=peers.map(o=>pct(row.c[o].mk[i])).filter(y=>y!=null);
+      if(pv.length && v.of>=3){ const avg=pv.reduce((a,b)=>a+b,0)/pv.length; if(p-avg>=15) arrow=`<em class="up" title="${Math.round(avg)}% at the other retailers">▲</em>`; else if(avg-p>=15) arrow=`<em class="dn" title="${Math.round(avg)}% at the other retailers">▼</em>`; }
+      return `<div class="lr-m" title="${v.n} of ${v.of} models with a known value"><span>${esc(x.k)}</span><i><u style="width:${p}%"></u></i><b>${p}%${arrow}</b></div>`; }).join("");
+    const most=peers.length && peers.every(o=>row.c[o].n<c.n);
+    const key=st+"|"+k;
+    return `<td class="lr-c${LAD.rCell===key?" on":""}"><button data-rcell="${esc(key)}" title="Show these models">
+      <div class="lr-top"><b>${c.n}</b> model${c.n>1?"s":""}${most?' <span class="lr-most">most</span>':""}</div>
+      <div class="lr-sub">${c.mine?`<span class="lr-mine">★ ${c.mine} yours</span>`:'<span class="lr-none">none of yours</span>'}${c.med!=null?` · median ${ladEur(c.med)}`:""}</div>
+      ${LAD.rScope==="all"&&chosen.length>1?`<div class="lr-ch">${chosen.map((b,i)=>c.ch[i]?`<span><i style="background:${col(b)}"></i>${esc(b)} ${c.ch[i]}</span>`:"").join("")}</div>`:""}
+      ${bars}</button></td>`; };
+  const head=`<tr><th class="lr-h"></th>${sites.map(st=>`<th class="lr-h"><span class="pill ${SITE_PILL[st]||"na"}">${esc(SITE_LABEL[st]||st)}</span><div class="lr-chan">${CHANNEL_LABEL[chanOf(st)]}</div></th>`).join("")}</tr>`;
+  const body=grid.filter(r=>r.k==="__all"||sites.some(st=>r.c[st].n)).map(r=>`<tr${r.k==="__all"?' class="lr-total"':""}><th class="lr-row">${r.k==="__all"?"All":esc(rowLabel(r.k))}</th>${sites.map(st=>td(st,r.k,r.c[st],r)).join("")}</tr>`).join("");
+  // the models of the chosen cell
+  let list="";
+  if(LAD.rCell){ const [st,kr]=LAD.rCell.split("|"); const k=kr==="__all"?"__all":(LAD.rRows==="size"?kr:+kr);
+    const c=cell(st,k);
+    if(c.n) list=`<div class="lr-list" id="ladRetList"><div class="lr-lh">${esc(SITE_LABEL[st]||st)} · ${k==="__all"?"all":esc(rowLabel(k))} · ${c.n} model${c.n>1?"s":""}, cheapest first</div>`
+      + c.L.slice().sort((a,b)=>a.at[st].pr-b.at[st].pr).slice(0,60).map(m=>{ const q=m.at[st].q, img=f.image(q)||f.image(m.src);
+        return `<div class="lr-item${isMine(m.b)?" mine":""}">${img?`<img data-gal="${esc(String(f.id(q)))}" src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.visibility='hidden'">`:'<span class="ph"></span>'}
+          <div><a class="rl" href="#" data-model="${esc(String(f.id(q)))}"><b>${esc(m.b)}</b> ${esc(extractModel(f.name(q)).code||modelTitle(f.name(q),30))}</a>${isMine(m.b)?' <span style="color:var(--cobalt);font-weight:700">★</span>':""}
+          <div class="lr-sp">${(ladSpecs(m.src).match(/<span class="lau-spec[^"]*"[^>]*>.*?<\/span>/g)||[]).slice(0,3).join("")}${m.tech.length?techChipsHTML(m.tech.slice(0,3), m.src):""}</div></div>
+          <b class="lr-pr">${ladEur(m.at[st].pr)}</b></div>`; }).join("") + (c.n>60?`<div class="lr-lh">+${c.n-60} more</div>`:"") + `</div>`; }
+  const chip=(attr,v,label,on)=>`<button data-${attr}="${v}" aria-pressed="${on}">${label}</button>`;
+  return `<div class="lr-ctl"><div class="lad-view" role="group" aria-label="Rows">${chip("rrows","price","By price band",LAD.rRows==="price")}${chip("rrows","size","By size",LAD.rRows==="size")}</div>
+      <div class="lad-view" role="group" aria-label="Brands">${chip("rscope","all","All brands",LAD.rScope==="all")}${chip("rscope","chosen","Chosen brands only",LAD.rScope==="chosen")}</div>
+      <span class="lr-note">Each shop's own price · ▲▼ = 15+ points above or below the other retailers · technology shares count only models with a full feature list (the same source for every shop), size, spin and energy all models · click a cell for its models</span></div>
+    <div class="lr-wrap"><table class="lr">${head}${body}</table></div>${list}`;
 }
 /* the stair edge: one stepped line per brand along the bottoms of its cards */
 function ladEdge(host, cols, chosen){
@@ -9459,6 +9559,10 @@ function ladBind(host){
   host.querySelector("#ladHl")?.addEventListener("change",e=>{ LAD.hl=e.target.value; renderLadder(); });
   host.querySelector("#ladAdd")?.addEventListener("change",e=>{ if(e.target.value){ LAD.compare.push(e.target.value); renderLadder(); } });
   host.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",()=>{ LAD.view=b.dataset.view; renderLadder(); }));
+  host.querySelectorAll("[data-rrows]").forEach(b=>b.addEventListener("click",()=>{ LAD.rRows=b.dataset.rrows; LAD.rCell=null; renderLadder(); }));
+  host.querySelectorAll("[data-rscope]").forEach(b=>b.addEventListener("click",()=>{ LAD.rScope=b.dataset.rscope; LAD.rCell=null; renderLadder(); }));
+  host.querySelectorAll("[data-rcell]").forEach(b=>b.addEventListener("click",()=>{ LAD.rCell=LAD.rCell===b.dataset.rcell?null:b.dataset.rcell; renderLadder();
+    requestAnimationFrame(()=>document.getElementById("ladRetList")?.scrollIntoView({behavior:"smooth",block:"nearest"})); }));
   host.querySelector("#ladMapRows")?.addEventListener("change",e=>{ LAD.mapRows=e.target.value; renderLadder(); });
   host.querySelector("#ladMapCol")?.addEventListener("change",e=>{ LAD.mapCol=e.target.value; renderLadder(); });
   host.querySelector("#ladMapLabel")?.addEventListener("change",e=>{ LAD.mapLabel=e.target.value; renderLadder(); });
@@ -9479,6 +9583,39 @@ function ladBind(host){
   });
 }
 </script>
+<style id="lr-css">
+.lr-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 10px}
+.lr-note{font-size:11.5px;color:var(--ink-soft)}
+.lr-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.lr{border-collapse:separate;border-spacing:6px;min-width:100%}
+.lr-h{text-align:left;font-weight:600;padding:4px 6px;vertical-align:bottom}
+.lr-chan{font-size:10.5px;color:var(--ink-soft);margin-top:3px;font-weight:500}
+.lr-row{text-align:left;white-space:nowrap;font:600 12.5px 'Hanken Grotesk';padding:8px 6px;vertical-align:top;position:sticky;left:0;background:var(--bg,var(--frost));z-index:1}
+.lr-c{vertical-align:top;min-width:170px;padding:0}
+.lr-c.empty{color:var(--ink-soft);text-align:center;font-size:12px;border:1px dashed var(--line);border-radius:12px}
+.lr-c button{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;border:1px solid var(--line);border-radius:12px;padding:9px 10px;background:var(--frost)}
+.lr-c button:hover{border-color:var(--cobalt)}
+.lr-c.on button{border-color:var(--cobalt);box-shadow:0 0 0 2px var(--cobalt-soft)}
+.lr-total .lr-c button{background:var(--soft-bg,var(--wash))}
+.lr-top{font-size:12.5px}.lr-top b{font-size:17px}
+.lr-most{font:700 10px 'Hanken Grotesk';color:var(--cobalt);letter-spacing:.04em;text-transform:uppercase;margin-left:4px}
+.lr-sub{font-size:11.5px;color:var(--ink-soft);margin:2px 0 6px}
+.lr-mine{color:var(--cobalt);font-weight:700}.lr-none{color:var(--heat)}
+.lr-ch{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:11px;margin-bottom:6px}.lr-ch i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:3px}
+.lr-m{display:grid;grid-template-columns:1fr 44px 46px;gap:6px;align-items:center;font-size:11px;line-height:1.7}
+.lr-m span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink-soft)}
+.lr-m i{height:5px;border-radius:3px;background:var(--line);overflow:hidden}.lr-m u{display:block;height:100%;background:var(--cobalt)}
+.lr-m b{text-align:right;font-weight:700}.lr-m b.na{color:var(--ink-soft);font-weight:500}
+.lr-m em{font-style:normal;margin-left:2px}.lr-m em.up{color:var(--cobalt)}.lr-m em.dn{color:var(--heat)}
+.lr-list{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:10px}
+.lr-lh{font:600 12.5px 'Hanken Grotesk';color:var(--ink-soft);margin:2px 4px 8px}
+.lr-item{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:6px 4px;border-top:1px solid var(--line)}
+.lr-item.mine{background:var(--cobalt-soft)}
+.lr-item img,.lr-item .ph{width:54px;height:54px;object-fit:contain;background:#fff;border-radius:8px}
+.lr-sp{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.lr-pr{font-size:14px;white-space:nowrap}
+@media(max-width:760px){.lr-c{min-width:150px}}
+</style>
 <style id="vs-css">
 /* ============ 1 vs 1 ============ */
 .vs-pick{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center;margin:6px 0 16px}
