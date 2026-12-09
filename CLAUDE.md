@@ -97,6 +97,10 @@ reduced-motion.
   No Frost / heat pump, then technologies held by 15-85% of models). Technology shares use
   only models with Kotsovolos' feature list (`__tech`), the one shop that publishes it, so
   all shops use the same source; ▲▼ = 15+ points vs the other retailers (retailers only).
+- Retailer prices first (build S80): `smRows` gives a model its cheapest retailer listing
+  (`m.retail`; online/DIY only if no retailer sells it), so Segments & gaps price ladders and
+  the Same-specs Excel use retailer prices; Segments & gaps drops online/DIY-only models. The
+  Assortment ladder's price defaults to "Best retailer price" (`LAD.site="retail"`).
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
