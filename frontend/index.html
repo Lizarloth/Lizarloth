@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-09-S80</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-09-S81</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -9203,8 +9203,13 @@ function renderLadder(){
   if(LAD.site==="retail") pool=pool.filter(p=>chanOf(normSite(f.site(p)))==="retail");
   else if(LAD.site!=="any") pool=pool.filter(p=>normSite(f.site(p))===LAD.site);
   // one step per model: best price across shops (benchDedupe keeps the cheapest offer)
+  const LAD_PRICE_ORDER=["kotsovolos","plaisio","public"];
   const rows=benchDedupe(pool.filter(p=>chosen.includes(ladBrand(p))))
-    .map(r=>({p:r.p, others:r.others, shops:1+r.others.length, b:ladBrand(r.p), price:f.price(r.p)}))
+    .map(r=>{ const mem=[r.p,...r.others]; let q=r.p;
+      // owner: retailer prices come from Kotsovolos (updated daily); else Plaisio, then Public
+      if(LAD.site==="retail"){ const pr=s=>{ const i=LAD_PRICE_ORDER.indexOf(s); return i<0?99:i; };
+        q=mem.filter(x=>f.price(x)!=null).sort((a,c)=>pr(normSite(f.site(a)))-pr(normSite(f.site(c))) || f.price(a)-f.price(c))[0]||r.p; }
+      return {p:q, others:mem.filter(x=>x!==q), shops:mem.length, b:ladBrand(q), price:f.price(q), from:normSite(f.site(q))}; })
     .filter(r=>chosen.includes(r.b)).sort((a,b)=>a.price-b.price);
   rows.forEach(r=>{ try{ r.tech=deriveTech(r.p, state.dept); }catch(_){ r.tech=[]; } });
   const techCount={}; rows.forEach(r=>r.tech.forEach(t=>techCount[t]=(techCount[t]||0)+1));
@@ -9228,7 +9233,7 @@ function renderLadder(){
     <label for="ladType">Type</label><select id="ladType">${opt("any","All types",LAD.type==="any")}${allTypes.map(t=>opt(t,ladTypeLabel(t),t===LAD.type)).join("")}</select>
     <label for="ladTech">Technology</label><select id="ladTech" class="lad-tech-sel">${opt("any","Any technology",LAD.tech==="any")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.tech)).join("")}</select>
     <label for="ladHl">Highlight</label><select id="ladHl" class="lad-tech-sel">${opt("none","Nothing",LAD.hl==="none")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.hl)).join("")}</select>
-    <label for="ladSite">Price</label><select id="ladSite">${opt("retail","Best retailer price",LAD.site==="retail")}${opt("any","Best price at any shop (incl. online, DIY)",LAD.site==="any")}${LIVE_SITES.map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
+    <label for="ladSite">Price</label><select id="ladSite">${opt("retail","Kotsovolos price (else Plaisio, then Public)",LAD.site==="retail")}${opt("any","Best price at any shop (incl. online, DIY)",LAD.site==="any")}${LIVE_SITES.map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
     ${LAD.compare.length<5&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
@@ -9265,7 +9270,7 @@ function renderLadder(){
     const gap = prev? `<span class="gap" style="left:${(X(prev.price)+x)/2}%">+${ladEur(r.price-prev.price)}</span>` : "";
     const riser = prev? `<span class="riser" style="left:${X(prev.price)}%;width:${Math.max(0,x-X(prev.price))}%"></span>` : "";
     return `<div class="lad-step${rows.length<=120?" in":""}${r.b===LAD.primary?" lead":""}" style="--c:${c};--k:${Math.min(k,60)}" data-model="${esc(String(f.id(r.p)))}">
-      <div class="lad-pr">${ladEur(r.price)}<small>${r.shops} shop${r.shops>1?"s":""}</small></div>
+      <div class="lad-pr">${ladEur(r.price)}<small>${LAD.site==="retail"&&r.from?"at "+(SITE_LABEL[r.from]||r.from)+" · ":""}${r.shops} shop${r.shops>1?"s":""}</small></div>
       <div class="lad-rail">${riser}${gap}<span class="pt" style="left:${x}%"></span></div>
       <div class="lad-info"><span class="b" style="background:${c};color:${document.documentElement.dataset.theme==="dark"?"#051311":"#fff"}">${esc(r.b)}</span><span class="m">${esc(modelTitle(f.name(r.p),34))}</span>${ladSpecs(r.p)}${r.tech&&r.tech.length?techChipsHTML(r.tech.slice(0,4)):""}</div>
     </div>`; }).join("");
@@ -9279,7 +9284,7 @@ function renderLadder(){
     const hl=LAD.hl==="none"?"":(r.tech.includes(LAD.hl)?" hl":" dim");
     return `<div class="lad-card${rows.length<=80?" in":""}${hl}" style="--c:${c};--k:${Math.min(k,40)};${stair?`margin-bottom:${lift(r.price,r)}px`:""}" data-model="${esc(String(f.id(r.p)))}">
       <div class="img">${img?`<img data-gal="${esc(String(f.id(r.p)))}" title="See the photos (zoom in)" src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;ph&quot;>${esc(r.b[0]||"?")}</span>'">`:`<span class="ph">${esc(r.b[0]||"?")}</span>`}</div>
-      <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${r.shops} shop${r.shops>1?"s":""}</span>
+      <div class="bd"><span class="pr">${ladEur(r.price)}</span><span class="sh">${LAD.site==="retail"&&r.from?"at "+(SITE_LABEL[r.from]||r.from)+" · ":""}${r.shops} shop${r.shops>1?"s":""}</span>
       <div class="nm"><b>${esc(r.b)}</b>${esc(modelTitle(f.name(r.p),40).replace(new RegExp("^"+r.b+"\\s*","i"),""))}</div>
       <div class="sp">${three(ladSpecs(r.p))}</div>${r.tech&&r.tech.length?`<div class="tc">${techChipsHTML((LAD.hl!=="none"&&r.tech.includes(LAD.hl)?[LAD.hl,...r.tech.filter(t=>t!==LAD.hl)]:r.tech).slice(0,3), r.p)}</div>`:""}</div>
       ${next&&chosen.length===1?`<span class="jump">+${ladEur(next.price-r.price)}</span>`:""}</div>`; };
