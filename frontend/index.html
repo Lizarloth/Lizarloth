@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-05-S79</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-09-S80</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -6013,6 +6013,7 @@ function renderGaps(){
   if(!seg){ tbody.innerHTML=`<tr><td colspan="7" style="color:var(--ink-soft);padding:24px;text-align:center">No segment rules for this department.</td></tr>`; return; }
   const S=new Map(); let skipped=0;
   for(const m of smRows(deptList())){
+    if(!m.retail) continue;                         // retailers' prices only (online store / DIY kept apart)
     const g=seg(m.s); if(!g){ skipped++; continue; }
     const parts=[...g.parts];
     if(F.colour && g.colourOk){ if(!m.col){ skipped++; continue; } parts.push(m.col); }
@@ -8198,8 +8199,10 @@ function smRows(list){
     if(f.price(p)<f.price(e.best)) e.best=p;
     e.members.push(...members); byCode.set(k,e);
   }
-  return [...byCode.values()].map(e=>({b:e.best, s:e.members.reduce((a,c)=>nSpecs(c)>nSpecs(a)?c:a, e.best),
-                                       col:specMatchColour([e.best, ...e.members]), members:e.members}));
+  return [...byCode.values()].map(e=>{
+    const rt=e.members.filter(q=>chanOf(normSite(f.site(q)))==="retail" && f.price(q)!=null).sort((a,c)=>f.price(a)-f.price(c))[0];
+    return {b:rt||e.best, retail:!!rt, s:e.members.reduce((a,c)=>nSpecs(c)>nSpecs(a)?c:a, e.best),
+            col:specMatchColour([e.best, ...e.members]), members:e.members}; });
 }
 async function exportSpecMatch(){
   if(state.demo){ alert("Demo data — connect the backend to export."); return; }
@@ -9162,7 +9165,7 @@ let _ph=0,_pl=0;
    one shop), with key specs. Up to three more brands interleave so you can
    see where ranges overlap and where a brand stands alone.
    ========================================================= */
-const LAD={rRows:"price", rScope:"all", rCell:null, dept:null, primary:null, compare:[], type:"auto", site:"any", view:"shelves", tech:"any", hl:"none", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
+const LAD={rRows:"price", rScope:"all", rCell:null, dept:null, primary:null, compare:[], type:"auto", site:"retail", view:"shelves", tech:"any", hl:"none", mapRows:null, mapCol:"brand", mapLabel:null, mapCorner:null, hidden:new Set()};
 const LAD_COL=["#5FE0D2","#F0A84E","#FF7AB6","#8FA8FF","#B7E35A","#C79BFF"];
 const LAD_COL_LIGHT=["#0B6E6E","#C77D33","#C2417F","#3E5FC4","#5E8E1E","#7B4FC4"];
 function ladCol(i){ return (document.documentElement.dataset.theme==="dark"?LAD_COL:LAD_COL_LIGHT)[i]; }
@@ -9182,7 +9185,7 @@ const ladEur=v=>"€"+Math.round(v).toLocaleString("el-GR");
 function renderLadder(){
   const host=document.getElementById("ladder"); if(!host) return;
   const all=deptList().filter(p=>f.price(p)>0 && !isClearance(p));
-  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="any"; LAD.tech="any"; LAD.hl="none"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
+  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="retail"; LAD.tech="any"; LAD.hl="none"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
   document.getElementById("ladTitle").textContent="Assortment ladder · "+({cooling:"Cooling",laundry:"Laundry",cooking:"Cooking",dishwashing:"Dishwashing"}[state.dept]||"");
   if(!all.length){ host.innerHTML='<div class="lad-empty">No products in this department yet.</div>'; return; }
   // brand counts (whole department) for the pickers
@@ -9197,7 +9200,8 @@ function renderLadder(){
   const allTypes=[...new Set(all.map(ladType))].filter(Boolean).sort((a,b)=>ladTypeLabel(a).localeCompare(ladTypeLabel(b)));
   if(LAD.type==="auto" || (LAD.type!=="any" && !allTypes.includes(LAD.type))) LAD.type = Object.keys(types).sort((a,b)=>types[b]-types[a])[0] || "any";
   let pool=all.filter(p=>LAD.type==="any" || ladType(p)===LAD.type);
-  if(LAD.site!=="any") pool=pool.filter(p=>normSite(f.site(p))===LAD.site);
+  if(LAD.site==="retail") pool=pool.filter(p=>chanOf(normSite(f.site(p)))==="retail");
+  else if(LAD.site!=="any") pool=pool.filter(p=>normSite(f.site(p))===LAD.site);
   // one step per model: best price across shops (benchDedupe keeps the cheapest offer)
   const rows=benchDedupe(pool.filter(p=>chosen.includes(ladBrand(p))))
     .map(r=>({p:r.p, others:r.others, shops:1+r.others.length, b:ladBrand(r.p), price:f.price(r.p)}))
@@ -9224,7 +9228,7 @@ function renderLadder(){
     <label for="ladType">Type</label><select id="ladType">${opt("any","All types",LAD.type==="any")}${allTypes.map(t=>opt(t,ladTypeLabel(t),t===LAD.type)).join("")}</select>
     <label for="ladTech">Technology</label><select id="ladTech" class="lad-tech-sel">${opt("any","Any technology",LAD.tech==="any")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.tech)).join("")}</select>
     <label for="ladHl">Highlight</label><select id="ladHl" class="lad-tech-sel">${opt("none","Nothing",LAD.hl==="none")}${techs.map(t=>opt(t,`${t} · ${techCount[t]}`,t===LAD.hl)).join("")}</select>
-    <label for="ladSite">Price</label><select id="ladSite">${opt("any","Best price at any shop",LAD.site==="any")}${LIVE_SITES.map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
+    <label for="ladSite">Price</label><select id="ladSite">${opt("retail","Best retailer price",LAD.site==="retail")}${opt("any","Best price at any shop (incl. online, DIY)",LAD.site==="any")}${LIVE_SITES.map(s=>opt(s,"At "+SITE_LABEL[s],LAD.site===s)).join("")}</select>
   </div>
   <div class="lad-ctl"><div class="lad-chips">${chosen.map((b,i)=>`<span class="lad-chip${i?"":" primary"}" style="color:${col(b)}"><i style="background:${col(b)}"></i><span style="color:var(--ink)">${esc(b)}</span>${i?`<button data-rm="${esc(b)}" aria-label="Remove ${esc(b)}">×</button>`:""}</span>`).join("")}
     ${LAD.compare.length<5&&addable.length?`<select id="ladAdd" aria-label="Add a brand to compare"><option value="">+ Compare with…</option>${addable.map(b=>opt(b,`${b} · ${cnt[b]}`)).join("")}</select>`:""}</div>
