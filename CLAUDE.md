@@ -100,7 +100,9 @@ reduced-motion.
 - Retailer prices first (build S80): `smRows` gives a model its cheapest retailer listing
   (`m.retail`; online/DIY only if no retailer sells it), so Segments & gaps price ladders and
   the Same-specs Excel use retailer prices; Segments & gaps drops online/DIY-only models. The
-  Assortment ladder's price defaults to "Best retailer price" (`LAD.site="retail"`).
+  Assortment ladder's price defaults to `LAD.site="retail"`, which (build S81, owner: Public
+  is only captured twice a month) takes Kotsovolos' price, else Plaisio, else Public
+  (`LAD_PRICE_ORDER`), and names the shop on each card; Segments & gaps keeps the cheapest retailer.
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
