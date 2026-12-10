@@ -1519,7 +1519,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-09-S81</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-10-S82</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -9185,7 +9185,9 @@ const ladEur=v=>"€"+Math.round(v).toLocaleString("el-GR");
 function renderLadder(){
   const host=document.getElementById("ladder"); if(!host) return;
   const all=deptList().filter(p=>f.price(p)>0 && !isClearance(p));
-  if(LAD.dept!==state.dept){ LAD.dept=state.dept; LAD.primary=null; LAD.compare=[]; LAD.type="auto"; LAD.site="retail"; LAD.tech="any"; LAD.hl="none"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
+  // owner: the brand is a choice, not fixed to Whirlpool: remember it per department on this device
+  const ladMem=()=>{ try{ return JSON.parse(localStorage.getItem("pricedge_ladBrands")||"{}")||{}; }catch(_){ return {}; } };
+  if(LAD.dept!==state.dept){ const prevB=LAD.primary, sv=ladMem()[state.dept]||{}; LAD.dept=state.dept; LAD.primary=sv.primary||prevB||null; LAD.compare=Array.isArray(sv.compare)?sv.compare.slice():[]; LAD.type="auto"; LAD.site="retail"; LAD.tech="any"; LAD.hl="none"; LAD.mapRows=null; LAD.mapLabel=null; LAD.mapCorner=null; LAD.hidden=new Set(); }
   document.getElementById("ladTitle").textContent="Assortment ladder · "+({cooling:"Cooling",laundry:"Laundry",cooking:"Cooking",dishwashing:"Dishwashing"}[state.dept]||"");
   if(!all.length){ host.innerHTML='<div class="lad-empty">No products in this department yet.</div>'; return; }
   // brand counts (whole department) for the pickers
@@ -9194,6 +9196,7 @@ function renderLadder(){
   const mine=brands.filter(b=>myBrandsFor(state.dept).includes(b.toUpperCase().replace(/\s/g,"")));
   if(!LAD.primary || !cnt[LAD.primary]) LAD.primary = mine[0] || brands[0];
   LAD.compare=LAD.compare.filter(b=>cnt[b] && b!==LAD.primary).slice(0,5);
+  try{ const m=ladMem(); m[state.dept]={primary:LAD.primary, compare:LAD.compare}; localStorage.setItem("pricedge_ladBrands", JSON.stringify(m)); }catch(_){}
   const chosen=[LAD.primary, ...LAD.compare];
   // product type: default to the type where the primary brand has most models
   const types={}; all.filter(p=>ladBrand(p)===LAD.primary).forEach(p=>{ const t=ladType(p); types[t]=(types[t]||0)+1; });
