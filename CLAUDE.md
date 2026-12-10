@@ -103,6 +103,8 @@ reduced-motion.
   Assortment ladder's price defaults to `LAD.site="retail"`, which (build S81, owner: Public
   is only captured twice a month) takes Kotsovolos' price, else Plaisio, else Public
   (`LAD_PRICE_ORDER`), and names the shop on each card; Segments & gaps keeps the cheapest retailer.
+  The ladder's brand is the owner's choice (build S82): remembered per department in
+  localStorage `pricedge_ladBrands` (with the rival brands); Whirlpool is only the first-visit default.
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
