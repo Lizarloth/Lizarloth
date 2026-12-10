@@ -638,10 +638,11 @@ def _pdp_specs(driver, site, url):
     """Spec table of one product page: the site's own PDP scraper first, then
     a rendered-page read if that returned nothing."""
     specs = {}
-    try:
-        specs = (SCRAPER[site](driver, url) or {}).get("specs") or {}
-    except Exception as e:
-        log(f"   ! {site} PDP scrape: {str(e)[:60]}")
+    if site in SCRAPER:       # Praktiker has no page scraper of its own: the rendered read below covers it
+        try:
+            specs = (SCRAPER[site](driver, url) or {}).get("specs") or {}
+        except Exception as e:
+            log(f"   ! {site} PDP scrape: {str(e)[:60]}")
     if len(specs) < 3:
         try:
             if driver.current_url.split("#")[0] != url:
@@ -724,7 +725,10 @@ def run_enrich_specs(site=None, limit=SPECS_LIMIT, minutes=SPECS_MINUTES, skip_s
                 continue          # refused, not empty: don't record the visit, so it's asked for again
             out.append({"id": it["id"], "specs": specs})
             got += bool(specs)
-            en = next((v for k, v in specs.items() if "νεργειακ" in k.lower() or "energy" in k.lower()), "")
+            # same labels the dashboard reads (other "energy" rows are scales or sales text)
+            en = next((v for k, v in specs.items()
+                       if str(k).strip().rstrip(":").lower() in ("ενεργειακή κλάση", "energy class")), "")
+            en = str(en)[:12]
             energy += bool(en)
             nf = len(str(specs.get("__features", "")).split("|")) if specs.get("__features") else 0
             ni = len(str(specs.get("__images", "")).split("|")) if specs.get("__images") else 0
