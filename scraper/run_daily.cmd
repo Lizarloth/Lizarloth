@@ -7,6 +7,9 @@ rem read for missing specs (energy class first), pushed to Railway.
 rem INGEST_TOKEN comes from the user's environment variables. Output is
 rem appended to logs\daily.log.
 cd /d "%~dp0"
+rem Never wait for a GitHub sign-in window (the repository is private; a night run has nobody to answer it).
+set GIT_TERMINAL_PROMPT=0
+set GCM_INTERACTIVE=never
 if not exist logs mkdir logs
 echo. >> logs\daily.log
 echo ===== %date% %time% ===== >> logs\daily.log
