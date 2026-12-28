@@ -40,7 +40,7 @@ except ImportError:
 
     def scrape_url(url):
         return {}
-from alerts import check_and_alert
+from alerts import SITE_NAMES, check_and_alert, recipient, send_email
 import auth
 import respcache
 from exports import (
@@ -130,6 +130,7 @@ class ProductCreate(BaseModel):
     name: Optional[str] = None
     category: Optional[str] = "general"
     alert_threshold: Optional[float] = None
+    threshold: Optional[float] = None        # the name the dashboard's "Alert me below" box sends
     alert_email: Optional[str] = None
 
 
@@ -219,30 +220,20 @@ def _latest_history(db: Session, product_id: int):
 _scheduler = None
 
 
-def _send_plain_email(subject: str, body: str) -> bool:
-    """Minimal plain-text mail via the same SMTP env config alerts.py uses."""
-    import smtplib
-    from email.mime.text import MIMEText
-    from alerts import SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, FROM_EMAIL
-    to = os.getenv("ALERT_EMAIL", SMTP_USER)
-    if not SMTP_USER or not SMTP_PASS or not to:
-        print("⚠ (alert not emailed — SMTP_USER/SMTP_PASS/ALERT_EMAIL not configured)")
-        return False
-    msg = MIMEText(body)
-    msg["Subject"], msg["From"], msg["To"] = subject, FROM_EMAIL, to
-    try:
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as srv:
-            srv.starttls()
-            srv.login(SMTP_USER, SMTP_PASS)
-            srv.sendmail(FROM_EMAIL, [to], msg.as_string())
-        print(f"✉ alert email sent to {to}: {subject}")
-        return True
-    except Exception as e:
-        print(f"❌ alert email failed: {e}")
-        return False
-
-
 _stale_notified: dict = {}   # site -> ISO date the last stale email went out
+
+# Shops whose prices arrive when the owner clicks "Send to Pricedge" (twice a
+# month), not from the daily run: they get a Monday-morning reminder instead.
+_MANUAL_SITES = ("public", "apothema")
+_MANUAL_STALE_DAYS = 20
+
+
+def _athens_now() -> datetime:
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Europe/Athens"))
+    except Exception:
+        return datetime.utcnow()
 
 
 def _check_staleness():
@@ -260,29 +251,36 @@ def _check_staleness():
                 .group_by(Product.site).all())
     finally:
         _close_db(gen)
-    if not rows:
-        return
     now = datetime.utcnow()
-    stale = [(s, mx) for s, mx in rows
-             if mx and (now - mx).total_seconds() > hours * 3600]
-    if not stale:
-        print("⏰ freshness check: all retailers scraped within "
-              f"{hours:.0f}h — local runner healthy")
-        return
-    detail = "; ".join(f"{s}: last scrape {mx:%Y-%m-%d %H:%M} UTC" for s, mx in stale)
-    print(f"⚠ STALE DATA — {detail}")
-    today = now.date().isoformat()
-    to_notify = [s for s, _ in stale if _stale_notified.get(s) != today]
-    if not to_notify:
-        return
-    if _send_plain_email(
-        subject=f"Pricedge: data stale for {', '.join(to_notify)}",
-        body=("The local runner appears to have missed its scheduled runs.\n\n"
-              f"{detail}\n\n"
-              "Check the PC and run:  py local_runner.py --plp --due --max-minutes 40"),
-    ):
-        for s in to_notify:
-            _stale_notified[s] = today
+    age = {s: (now - mx).total_seconds() / 3600 for s, mx in rows if mx}
+
+    def lines(sites):
+        return "\n".join(f"- {SITE_NAMES.get(s, s)}: last updated {age[s] / 24:.0f} days ago" if age[s] >= 48
+                         else f"- {SITE_NAMES.get(s, s)}: last updated {age[s]:.0f} hours ago" for s in sites)
+
+    daily = sorted(s for s in age if s not in _MANUAL_SITES and age[s] > hours)
+    if daily:
+        print(f"⚠ STALE DATA: {', '.join(daily)}", flush=True)
+        today = now.date().isoformat()
+        if any(_stale_notified.get(s) != today for s in daily) and send_email(
+                recipient(),
+                f"Pricedge: no new prices from {', '.join(SITE_NAMES.get(s, s) for s in daily)}",
+                "The daily price collection seems to have been missed.\n\n" + lines(daily) + "\n\n"
+                "Check that the PC is on and connected to the internet. In Windows Task Scheduler, "
+                "right-click \"Pricedge daily scrape\" and choose Run to collect prices now.\n\n"
+                "Details are in scraper\\logs\\daily.log on that PC."):
+            _stale_notified.update({s: today for s in daily})
+    else:
+        print(f"⏰ freshness check: daily shops updated within {hours:.0f}h", flush=True)
+
+    here = _athens_now()
+    manual = sorted(s for s in age if s in _MANUAL_SITES and age[s] > _MANUAL_STALE_DAYS * 24)
+    if manual and here.weekday() == 0 and here.hour < 12:      # Monday's 09:00 check only
+        send_email(
+            recipient(),
+            f"Pricedge: time to refresh {' and '.join(SITE_NAMES.get(s, s) for s in manual)}",
+            "These shops are updated by you, with the \"Send to Pricedge\" bookmark:\n\n" + lines(manual) + "\n\n"
+            "Open each category in your browser, scroll to the bottom and click the bookmark.")
 
 
 def scheduled_scrape():
@@ -778,8 +776,15 @@ def add_product(payload: ProductCreate, db: Session = Depends(get_db)):
     if not site:
         raise HTTPException(400, "Unsupported site. Supported: kotsovolos.gr, public.gr, plaisio.gr")
 
+    limit = payload.alert_threshold if payload.alert_threshold is not None else payload.threshold
     existing = db.query(Product).filter(Product.url == payload.url).first()
     if existing:
+        if limit is not None:
+            # nearly every product is already collected daily: set its alert price
+            existing.alert_threshold = limit
+            if existing.active:
+                db.commit()
+                return {"id": existing.id, "name": existing.name, "site": site, "alert_threshold": limit}
         if existing.active:
             raise HTTPException(400, "Product URL already tracked")
         existing.active = True
@@ -791,7 +796,7 @@ def add_product(payload: ProductCreate, db: Session = Depends(get_db)):
         name=payload.name or payload.url,
         site=site,
         category=payload.category,
-        alert_threshold=payload.alert_threshold,
+        alert_threshold=limit,
         alert_email=payload.alert_email,
     )
     db.add(product)

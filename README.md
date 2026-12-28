@@ -9,7 +9,7 @@ Beko brand team (plus Hotpoint in cooking and dishwashing).
 
 | Path | What it is |
 |---|---|
-| `backend/` | FastAPI + SQLite API deployed on Railway (`main.py`, `database.py`, `exports.py`, `alerts.py` — SMTP threshold alerts) with its own `requirements.txt` |
+| `backend/` | FastAPI + SQLite API deployed on Railway (`main.py`, `database.py`, `exports.py`, `alerts.py` — price alert emails) with its own `requirements.txt` |
 | `scraper/` | Local runner (`local_runner.py`) plus the per-retailer catalogue fetchers it imports (`public_plp.py`, `kotsovolos_plp.py`, `plaisio_plp.py`) and the shared normalisers they use (`cooking.py`, `dishwashing.py`); `plp_scraper.py` inspection build; PC-side `requirements.txt` |
 | `frontend/` | Single-file dashboard (`index.html`) served statically |
 | `AUDIT.md` | Full platform audit (five pillars) + backend addendum |
@@ -39,9 +39,8 @@ Environment variables to set on the service:
 |---|---|---|
 | `INGEST_TOKEN` | yes | must match the runner PC's token |
 | `API_KEY` | recommended | locks all non-ingest `/api/*` routes |
-| `SMTP_USER` / `SMTP_PASS` | for email | alert + watchdog delivery (Gmail app password) |
-| `SMTP_HOST` / `SMTP_PORT` / `FROM_EMAIL` | optional | default `smtp.gmail.com:587` / `SMTP_USER` |
-| `ALERT_EMAIL` | optional | watchdog recipient (defaults to `SMTP_USER`) |
+| `BREVO_API_KEY` / `MAIL_FROM` | for email | sign-in codes, price alerts and stale-data warnings (Railway blocks SMTP) |
+| `ALERT_EMAIL` | optional | who gets alerts and warnings (defaults to the first `ADMIN_EMAILS` address) |
 | `STALE_ALERT_HOURS` | optional | staleness threshold, default `36` |
 | `SCRAPE_MODE` | optional | leave unset/`local` — scraping runs on the PC |
 | `ANTHROPIC_API_KEY` | for AI review | enables the Match-review “AI-review the queue” adjudicator (uses the Anthropic Messages API from the backend; no extra Python dependency) |
@@ -55,7 +54,7 @@ Environment variables to set on the service:
 | `API_KEY` | Railway | When set, every other `/api/*` route requires the `X-API-Key` header (the dashboard prompts for it once and stores it). Unset = open (a startup warning is printed). |
 | `PRICEDGE_API` | runner PC | Backend base URL (defaults to the Railway production URL). |
 | `SCRAPE_MODE` | Railway | `local` (default): the backend scheduler is a no-op and the PC runner does the scraping. `cloud`: the backend scrapes on its own schedule. |
-| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `FROM_EMAIL` | Railway | Threshold-alert email delivery (`backend/alerts.py`). Alerts are recorded either way; emails send once `SMTP_USER`/`SMTP_PASS` are set (for Gmail use an app password). |
+| `BREVO_API_KEY` / `MAIL_FROM` / `ALERT_EMAIL` | Railway | Price-alert and stale-data emails (`backend/alerts.py`), sent the same way as the sign-in codes. |
 
 ## Daily operation
 
@@ -142,8 +141,9 @@ schtasks /Create /TN "Pricedge daily scrape" /SC DAILY /ST 08:30 ^
 **Dead-man's switch:** because the PC is the single point of failure, the
 Railway backend checks data freshness at each scheduler tick (09:00/17:00
 Athens). If any retailer's newest scrape is older than `STALE_ALERT_HOURS`
-(default 36), it emails `ALERT_EMAIL` (falls back to `SMTP_USER`) — at most
-once per site per day. Requires the SMTP env vars.
+(default 36), it emails `ALERT_EMAIL` (falls back to the first admin) — at most
+once per site per day. Public and Apothema, which are captured by hand, get a
+Monday reminder after 20 days instead.
 
 The dashboard's topbar shows per-retailer data freshness (green ≤24 h,
 amber ≤48 h, red older) computed from `scraped_at`; `GET /api/status`

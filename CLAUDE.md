@@ -117,6 +117,10 @@ reduced-motion.
   keys is off because Railway's IP changes). Check with `GET /api/admin/email-status` and
   `POST /api/admin/email-test` (admin). If a send fails, the code is shown on the owner's
   Access page ("Sign-in codes waiting", `GET /api/admin/codes`).
+- Alert emails (`backend/alerts.py`) use the same Brevo route, to `ALERT_EMAIL` or else the first
+  admin: "Alert me below" prices (Coverage & data health page; works for listings already tracked) once per
+  drop, a missed daily run (36 h, checked 09:00/17:00 Athens), and a Monday reminder when Public or
+  Apothema has had no "Send to Pricedge" capture for 20 days.
 - BestPrice: its MCP terms forbid automated price monitoring without written
   permission; don't extend that pass without it.
 - Waiting on the owner: their minimum-price (SRP/MAP) list, to fill the compliance
