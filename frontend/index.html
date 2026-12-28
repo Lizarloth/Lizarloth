@@ -18,9 +18,13 @@ document.documentElement.dataset.motion = "full";
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Pricedge — internal competitive price-intelligence dashboard for the Greek major-appliance market.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2048%2048'%3E%3Cpath%20d='M0%2011%20A11%2011%200%200%201%2011%200%20L32%200%20L48%2016%20L48%2037%20A11%2011%200%200%201%2037%2048%20L11%2048%20A11%2011%200%200%201%200%2037%20Z'%20fill='%230B6E6E'/%3E%3Cpath%20d='M32%200%20L48%2016%20L34.5%2016%20A2.5%202.5%200%200%201%2032%2013.5%20Z'%20fill='%23083D3A'/%3E%3Cpath%20d='M17%2036%20V13%20H25%20A6.8%206.8%200%200%201%2025%2026.6%20H17'%20fill='none'%20stroke='%23F4F1EA'%20stroke-width='4.4'%20stroke-linecap='round'%20stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://pricedge-backend-production.up.railway.app" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..48,500;12..48,600;12..48,700;12..48,800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- fonts and the chart library load alongside the page instead of holding it up -->
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..48,500;12..48,600;12..48,700;12..48,800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..48,500;12..48,600;12..48,700;12..48,800&family=Hanken+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet"></noscript>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root{
   --ice:#F4F1EA;          /* page background (warm paper) */
@@ -1519,7 +1523,7 @@ html[data-motion="reduce"] .gz.gz-enter :is(.gz-card,.gz-bar){animation:none}
     <button data-page="products"><span class="ico" data-ico="products"></span> Coverage</button>
     <button data-page="about"><span class="ico" data-ico="about"></span> About</button>
   </nav>
-  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-10-S82</span></div>
+  <div class="sidebar-foot">Pricedge · price intelligence<br>by Stefanos Pappas<br><span style="opacity:.5;font-size:11px">build 2026-12-28-S83</span></div>
 </aside>
 <div class="side-backdrop" id="sideBackdrop"></div>
 <div class="side-edge" id="sideEdge" aria-hidden="true"></div>
@@ -2407,13 +2411,14 @@ let charts = {};
 let promoWin = 30;
 let promoStats = { byId:{}, sites:{}, loaded:false };
 function loadPromoStats(){
-  api("/api/promo-stats?days="+promoWin).then(r=>{
+  apiIfNew("/api/promo-stats?days="+promoWin, "promo").then(r=>{
+    if(r===undefined) return;
     promoStats.byId = {};
     (r.products||[]).forEach(x=>{ promoStats.byId[String(x.id)] = x; });
     promoStats.sites = r.sites||{};
     promoStats.loaded = true;
-    renderAll();
-  }).catch(()=>{ promoStats.loaded = false; });
+    renderSoon();
+  }).catch(()=>{ promoStats.loaded = false; delete _shown.promo; });
 }
 function promoNow(p){
   const was = f.oldPrice(p), cur = f.price(p);
@@ -2584,8 +2589,17 @@ function brandIn(up){
   for(const [b,re] of _brandRe){ const m=re.exec(up); if(m && (m.index<at || (m.index===at && b.length>best.length))){ best=b; at=m.index; } }
   return best;
 }
+/* The same few thousand names are read many times per draw: each is worked out
+   once. Callers must not change the object they get back. */
+const _modelMemo=new Map(); let _modelMemoN=-1;
 function extractModel(name){
   if(!name) return {brand:"", code:"", series:[], label:""};
+  if(_modelMemoN!==BRANDS.length || _modelMemo.size>40000){ _modelMemo.clear(); _modelMemoN=BRANDS.length; }
+  let m=_modelMemo.get(name);
+  if(!m){ m=readModel(String(name)); _modelMemo.set(name,m); }
+  return m;
+}
+function readModel(name){
   const up = deGreek(name.toUpperCase());
   let brand = brandIn(up), shown = "";
   // Brand not on the list (e.g. "IndelB Breeze T40 DX"): take the first Latin
@@ -2733,14 +2747,30 @@ function normChips(n){
    API_KEY set. Stored in localStorage; on the first 401 the user is asked
    for it once, then all requests (including exports) carry it. */
 let _promptedKey = false;
+let _earlyProducts = null;   // the catalogue request authStart() sends ahead (see there)
 function apiKeyHeaders(){ const k = store.get("apiKey",""); return k ? {"X-API-Key": k} : {}; }
 async function api(path, opts){
   const o = opts ? {...opts} : {};
   o.headers = {...(o.headers||{}), ...authHeaders()};     // signed-in person, or the owner's access key
-  const r = await fetch(API+path, o);
+  return apiRead(await fetch(API+path, o)).json();
+}
+function apiRead(r){
   if((r.status===401 || r.status===403) && !_promptedKey){ _promptedKey = true; authLost(r.status); }
   if(!r.ok) throw new Error(r.status);
-  return r.json();
+  return r;
+}
+/* For data that is asked for again and again: undefined when it is exactly what
+   this page already shows, so nothing is read or redrawn. The server's ETag says
+   so (the browser then doesn't download it either); answers without one are
+   compared as text. slot = the place on the page the answer fills. */
+const _shown = {};
+async function apiIfNew(path, slot, early){
+  const r = apiRead(await (early || fetch(API+path, {headers:authHeaders()})));
+  const tag = r.headers.get("ETag"), text = tag ? null : await r.text(), key = path+" "+(tag||text);
+  if(_shown[slot]===key){ if(tag && r.body) r.body.cancel().catch(()=>{}); return undefined; }
+  const data = tag ? await r.json() : JSON.parse(text);
+  _shown[slot] = key;
+  return data;
 }
 const DEMO = {
   products:[
@@ -2767,56 +2797,60 @@ const DEMO = {
   } }
 })();
 
-let firstLoad=true;
+/* Several answers land close together after the catalogue: draw once for all of them. */
+let _renderT=0;
+function renderSoon(){ clearTimeout(_renderT); _renderT=setTimeout(renderAll, 80); }
+let _loadedAt=0;
 async function loadAll(){
   const lb=document.getElementById("loadbar"); if(lb) lb.classList.add("on");
+  const early=_earlyProducts; _earlyProducts=null; _loadedAt=Date.now();
   try{
     // Products first — render the app as soon as they arrive (don't block on history/alerts)
-    const products = await api("/api/products");
-    const raw = Array.isArray(products)?products:(products.products||[]);
-    const _real = raw.filter(isRealProduct);
-    state.laundry  = _real.filter(isLaundry);
-    state.cooking  = _real.filter(isCooking);
-    state.dishwashing = _real.filter(isDish);
-    state.products = _real.filter(p=>!isLaundry(p) && !isCooking(p) && !isDish(p));
-    state.demo=false;
+    const products = await apiIfNew("/api/products", "products", early);
+    if(products!==undefined){
+      const raw = Array.isArray(products)?products:(products.products||[]);
+      const _real = raw.filter(isRealProduct);
+      state.laundry  = _real.filter(isLaundry);
+      state.cooking  = _real.filter(isCooking);
+      state.dishwashing = _real.filter(isDish);
+      state.products = _real.filter(p=>!isLaundry(p) && !isCooking(p) && !isDish(p));
+      state.demo=false;
+      await chartsReady();
+    }
     document.getElementById("apiBanner").classList.remove("show");
     if(lb) lb.classList.remove("on");
-    firstLoad=false;
-    renderAll();   // app is usable now
-    bootFinish(()=>pageEntrance());   // the loader runs to 100, fades, then the page plays in
-    // history + alerts load in the background and re-render when ready
-    Promise.all([loadHistory(), api("/api/alerts?limit=50")])
-      .then(([history, alerts])=>{
-        state.history = history;
-        state.alerts  = Array.isArray(alerts)?alerts:(alerts.alerts||[]);
-        safeRender("history",renderHistory); safeRender("alerts",renderAlerts);
-        if(document.getElementById("page-about")?.classList.contains("visible")) safeRender("about",renderAbout);   // price records arrive with the history
-        safeRender("dealCount",updateDealCount);
-        // history feeds the price-index sparklines on both dashboards
-        safeRender("dashboard",renderDashboard); safeRender("l-dashboard",renderLDashboard);
-        safeRender("c-dashboard",renderCooking); safeRender("d-dashboard",renderDish);
-      }).catch(()=>{});
+    if(products!==undefined){
+      renderAll();   // app is usable now
+      bootFinish(()=>pageEntrance());   // the loader runs to 100, fades, then the page plays in
+    } else safeRender("freshness",renderFreshness);   // same data, but "x hours ago" moves on
+    // the rest loads in the background and redraws when ready, only if it changed
+    loadHistory().then(h=>{ if(h===undefined) return;
+      state.history = h;
+      renderSoon();
+    }).catch(()=>{});
+    apiIfNew("/api/alerts?limit=50", "alerts").then(alerts=>{ if(alerts===undefined) return;
+      state.alerts = Array.isArray(alerts)?alerts:(alerts.alerts||[]);
+      renderSoon();
+    }).catch(()=>{});
     // SRP/MAP policy layer (older backends without /api/srp: fail silently)
-    api("/api/srp").then(rows=>{
+    apiIfNew("/api/srp", "srp").then(rows=>{ if(rows===undefined) return;
       setSrp(rows);
-      safeRender("brands",renderBrands); safeRender("alerts",renderAlerts);
-      safeRender("srpStatus",renderSrpStatus);
+      renderSoon(); safeRender("srpStatus",renderSrpStatus);
     }).catch(()=>{});
     // new listings, split into launches vs relistings by SKU number (older backends: skip)
-    api("/api/products/launches?days=90").then(rows=>{
+    apiIfNew("/api/products/launches?days=90", "launches").then(rows=>{ if(rows===undefined) return;
       state.launches = Array.isArray(rows) ? rows : [];
-      renderAll();
-    }).catch(()=>{ state.launches = null; });   // null = unavailable (undefined = still loading)
+      renderSoon();
+    }).catch(()=>{ state.launches = null; delete _shown.launches; });   // null = unavailable (undefined = still loading)
     // whole-market offers per model from BestPrice (older backends: skip)
-    api("/api/market?days=30").then(m=>{
+    apiIfNew("/api/market?days=30", "market").then(m=>{ if(m===undefined) return;
       state.market = (m && typeof m==="object" && !Array.isArray(m)) ? m : {};
-      if(MP.id) renderAll();
+      if(MP.id) renderSoon();
     }).catch(()=>{});
     // products that dropped out of the listings (older backends: skip)
-    api("/api/products/delisted?days=180").then(rows=>{
+    apiIfNew("/api/products/delisted?days=180", "delisted").then(rows=>{ if(rows===undefined) return;
       state.delisted = Array.isArray(rows) ? rows : [];
-      renderAll();
+      renderSoon();
     }).catch(()=>{});
     // promo-pressure history stats (older backends without the endpoint: skip)
     loadPromoStats();
@@ -2825,14 +2859,24 @@ async function loadAll(){
     return;
   }catch(e){
     if(/^40[13]$/.test(e.message)) return;      // signed out or access ended: the sign-in screen is showing
+    for(const k in _shown) delete _shown[k];     // the demo replaces it all: load everything again next time
     state = {...state, ...structuredClone(DEMO), demo:true};
     document.getElementById("apiBanner").classList.add("show");
   }
   if(lb) lb.classList.remove("on");
-  firstLoad=false;
+  await chartsReady();
   renderAll();
   bootFinish(()=>pageEntrance());
 }
+/* the chart library is a deferred script: it has run (or failed) once the page is parsed */
+function chartsReady(){
+  if(window.Chart || document.readyState!=="loading" && performance.getEntriesByType("navigation")[0]?.domContentLoadedEventStart>0) return Promise.resolve();
+  return new Promise(ok=>document.addEventListener("DOMContentLoaded", ()=>ok(), {once:true}));
+}
+/* New prices arrive once or twice a day: look every 2 minutes, but only while
+   the page is being looked at; coming back to it after a while looks at once. */
+setInterval(()=>{ if(!document.hidden && _loadedAt) loadAll(); }, 120000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden && _loadedAt && Date.now()-_loadedAt>120000) loadAll(); });
 /* Price history: 90 days from /api/history/daily — per product its first
    reading in the window, then only the days something changed. state.history
    keeps that compact list (movers read changes straight off it);
@@ -2840,7 +2884,8 @@ async function loadAll(){
    price forward to the days it didn't change. Older backends: the raw log. */
 async function loadHistory(){
   try{
-    const r = await api("/api/history/daily?days=90");
+    const r = await apiIfNew("/api/history/daily?days=90", "history");
+    if(r===undefined) return undefined;          // nothing new since the last look
     if(r && Array.isArray(r.rows) && Array.isArray(r.days)){
       state.histDays = r.days;
       const P = r.p || {};
@@ -2849,6 +2894,7 @@ async function loadHistory(){
                 scraped_at:r.days[di]+"T"+(hm||"12:00")+":00"}; });
     }
   }catch(_){}
+  delete _shown.history;
   const raw = await api("/api/history?limit=20000");
   const rows = Array.isArray(raw)?raw:(raw.history||[]);
   state.histDays = [...new Set(rows.map(h=>String(h.scraped_at||"").slice(0,10)).filter(Boolean))].sort();
@@ -2875,33 +2921,6 @@ function dailyPrices(id, days){
     out.push(cur);
   }
   return out;
-}
-
-async function _loadAll_old(){
-  const lb=document.getElementById("loadbar"); if(lb) lb.classList.add("on");
-  try{
-    const [products, history, alerts] = await Promise.all([
-      api("/api/products"), api("/api/history?limit=20000"), api("/api/alerts?limit=50")
-    ]);
-    const raw = Array.isArray(products)?products:(products.products||[]);
-    const _real = raw.filter(isRealProduct);
-    state.laundry  = _real.filter(isLaundry);
-    state.cooking  = _real.filter(isCooking);
-    state.dishwashing = _real.filter(isDish);
-    state.products = _real.filter(p=>!isLaundry(p) && !isCooking(p) && !isDish(p));
-    state.history  = Array.isArray(history)?history:(history.history||[]);
-    state.alerts   = Array.isArray(alerts)?alerts:(alerts.alerts||[]);
-    state.demo=false;
-    if(state.products.length===0){ /* keep real (empty) data, no demo */ }
-    document.getElementById("apiBanner").classList.remove("show");
-  }catch(e){
-    if(/^40[13]$/.test(e.message)) return;      // signed out or access ended: the sign-in screen is showing
-    state = {...state, ...structuredClone(DEMO), demo:true};
-    document.getElementById("apiBanner").classList.add("show");
-  }
-  if(lb) lb.classList.remove("on");
-  firstLoad=false;
-  renderAll();
 }
 
 /* =========================================================
@@ -7067,14 +7086,15 @@ const BOOT={p:0, done:false, t0:performance.now(), raf:0, wordT:0, wi:0, after:n
 const BOOT_WORDS=["Kotsovolos","Public","Plaisio","BestPrice"];
 function bootTick(now){
   const el=document.getElementById("bootLoader"); if(!el) return;
-  const cap = BOOT.done ? 100 : 90*(1-Math.exp(-(now-BOOT.t0)/1600));
-  BOOT.p += (cap-BOOT.p) * (BOOT.done ? .22 : .06);
-  if(BOOT.done && BOOT.p>99.4) BOOT.p=100;
+  if(BOOT.done){       // timed, not per frame: a busy page must not stretch the ending
+    const k=Math.min(1, Math.max(0, now-BOOT.doneAt)/220);
+    BOOT.p = k>=1 ? 100 : BOOT.from+(100-BOOT.from)*(1-Math.pow(1-k,3));
+  } else BOOT.p += (90*(1-Math.exp(-(now-BOOT.t0)/1600))-BOOT.p) * .06;
   const c=document.getElementById("blCount"), b=document.getElementById("blBar");
   if(c) c.firstChild.nodeValue=String(Math.floor(BOOT.p)).padStart(3,"0");
   if(b) b.style.transform=`scaleX(${(BOOT.p/100).toFixed(4)})`;
   if(!BOOT.done && !motionReduced() && now-BOOT.wordT>900){ BOOT.wordT=now; bootWord(); }
-  if(BOOT.p>=100){ setTimeout(bootHide, 280); return; }
+  if(BOOT.p>=100){ setTimeout(bootHide, 80); return; }
   BOOT.raf=requestAnimationFrame(bootTick);
 }
 function bootWord(){
@@ -7090,6 +7110,7 @@ function bootHide(){
 }
 /* called when the data is in (or demo data is shown); then = what to run once it has faded */
 function bootFinish(then){
+  if(!BOOT.done){ BOOT.doneAt=performance.now(); BOOT.from=BOOT.p; setTimeout(bootHide, 450); }   // 450 ms at most, even if frames are dropped
   BOOT.done=true; BOOT.after=then||null;
   if(motionReduced()){ cancelAnimationFrame(BOOT.raf); BOOT.p=100; bootHide(); return; }
   if(!BOOT.raf) BOOT.raf=requestAnimationFrame(bootTick);
@@ -7887,8 +7908,8 @@ const MR_PICK = new Map();   // group key -> ticked listing ids (partial review)
 const MATCH_METHOD_LABEL = {ean:"EAN match", mpn:"MPN match", code:"Model-code match",
                             fuzzy:"Fuzzy code match", override:"Human verified"};
 function loadMatches(){
-  api("/api/matches").then(r=>{ matchData=r; safeRender("matches",renderMatches); })
-    .catch(()=>{ matchData=null; safeRender("matches",renderMatches); });
+  apiIfNew("/api/matches", "matches").then(r=>{ if(r===undefined) return; matchData=r; safeRender("matches",renderMatches); })
+    .catch(()=>{ matchData=null; delete _shown.matches; safeRender("matches",renderMatches); });
 }
 function renderMatches(){
   const host=document.getElementById("matchList"); if(!host) return;
@@ -8686,7 +8707,6 @@ function short(s,n){ s=String(s==null?"":s); return s.length>n?s.slice(0,n-1)+"�
 function cap(s){ return !s?"":String(s).split(" ").map(w=>w.length<=3&&w===w.toUpperCase()&&s.length<=3?w:w.charAt(0)+w.slice(1).toLowerCase()).join(" "); }
 function q(s){ s=String(s==null?"":s); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
 
-setInterval(loadAll, 120000); /* refresh every 2 min */
 </script>
 <script id="glow-js">
 /* =========================================================
@@ -10373,6 +10393,7 @@ async function authCall(path, body, method){
 
 /* ---- the gate ---- */
 function gateShow(view, msg){
+  _earlyProducts=null;        // asked for with the sign-in that just failed
   try{ cancelAnimationFrame(BOOT.raf); document.getElementById("bootLoader")?.classList.add("hide"); }catch(_){}
   document.getElementById("gate").hidden=false; document.body.style.overflow="hidden";
   gateRender(view||"signin", msg);
@@ -10439,7 +10460,11 @@ function gateRender(view, msg){
 
 /* ---- start-up: signed in, owner key, or the gate ---- */
 async function authStart(){
-  try{ AUTH.cfg=await authCall("/api/auth/config"); }catch(_){ AUTH.cfg={}; }
+  const cfg=authCall("/api/auth/config").then(c=>{ AUTH.cfg=c; }, ()=>{ AUTH.cfg={}; });
+  if(!authToken() && !store.get("apiKey","")) await cfg;   // the sign-in screen reads it
+  else {   // ask for the catalogue now rather than after the sign-in check: the server checks each request itself
+    _earlyProducts=fetch(API+"/api/products",{headers:authHeaders()}); _earlyProducts.catch(()=>{});
+  }
   if(authToken()){
     try{ AUTH.user=await authCall("/api/auth/me"); }
     catch(e){ store.set("session",null); AUTH.user=null; if(!store.get("apiKey","")) return gateShow("signin", e.status===401?"":e.message); }

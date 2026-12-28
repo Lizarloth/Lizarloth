@@ -11,8 +11,9 @@ from typing import Optional
 from datetime import datetime, timedelta
 import json
 import os
+import threading
 
-from database import (init_db, get_db, Product, PriceHistory, Alert, Srp, ProductMatch, MatchOverride,
+from database import (init_db, get_db, engine, SessionLocal, Product, PriceHistory, Alert, Srp, ProductMatch, MatchOverride,
                       MatchSuggestion, MarketStat, Review)
 # The scraper module stays on the local PC by design — retailer sites flag
 # datacenter IPs, so all scraping runs from a residential connection via
@@ -41,6 +42,7 @@ except ImportError:
         return {}
 from alerts import check_and_alert
 import auth
+import respcache
 from exports import (
     export_price_history_csv,
     export_alerts_csv,
@@ -56,12 +58,15 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["ETag"],     # the dashboard compares it to skip redrawing unchanged data
+    max_age=86400,               # browsers ask permission per address once a day, not every 10 minutes
 )
 # Compress JSON responses: /api/products is ~6 MB raw, ~0.7 MB gzipped.
 # Cuts Railway egress (billed per GB) and speeds up the dashboard on phones.
 app.add_middleware(GZipMiddleware, minimum_size=1000, compresslevel=5)
 
 init_db()
+respcache.install(engine)
 
 if os.path.exists("static"):
     app.mount("/static", StaticFiles(directory="static"), name="static")
@@ -300,6 +305,23 @@ def scheduled_scrape():
         print("⏰ Scheduled sweep skipped — no active products")
 
 
+def _warm_cache():
+    """Keep the dashboard's answers ready (see respcache.warm). Same names and
+    windows as the dashboard asks for."""
+    try:
+        respcache.warm(SessionLocal, [
+            ("products", _CATALOGUE, list_products),
+            ("history:90", ("products", "price_history"), lambda d: history_daily(d, 90)),
+            ("launches:90", ("products", "price_history"), lambda d: list_launches(d, 90)),
+            ("delisted:180", ("products", "price_history"), lambda d: list_delisted(d, 180)),
+            ("promo:30", ("products", "price_history"), lambda d: promo_stats(d, 30)),
+            ("matches:", ("product_matches", "match_suggestions"), list_matches),
+            ("reviews", ("reviews",), all_reviews),
+        ], before=_refresh_matches)
+    except Exception as e:
+        print(f"⚠ Cache warm-up skipped: {e}", flush=True)
+
+
 @app.on_event("startup")
 def start_scheduler():
     global _scheduler
@@ -321,6 +343,9 @@ def start_scheduler():
             id="twice_daily_sweep",
             replace_existing=True,
         )
+        _scheduler.add_job(_warm_cache, "interval", minutes=1, id="warm_cache",
+                           replace_existing=True, max_instances=1, coalesce=True,
+                           next_run_time=datetime.now(_scheduler.timezone))
         _scheduler.start()
         print("⏰ Scheduler running — price sweeps daily at 09:00 & 17:00 (Athens)")
     except Exception as e:
@@ -382,8 +407,15 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
 
 
 # ── Products ─────────────────────────────────────────────────────────────
+_CATALOGUE = ("products", "price_history", "product_matches")
+
+
 @app.get("/api/products")
-def list_products(db: Session = Depends(get_db)):
+def get_products(request: Request, db: Session = Depends(get_db)):
+    return respcache.serve(request, db, "products", _CATALOGUE, list_products)
+
+
+def list_products(db: Session):
     products = db.query(Product).filter(Product.active == True).all()
     # Latest history row per product in ONE query (instead of one query per
     # product): find max(scraped_at) per product_id, then join back for rows.
@@ -608,7 +640,13 @@ def _fill_energy_from_matches(out, db):
 
 
 @app.get("/api/products/delisted")
-def list_delisted(days: int = 180, db: Session = Depends(get_db)):
+def get_delisted(request: Request, days: int = 180, db: Session = Depends(get_db)):
+    days = max(1, min(days, 730))
+    return respcache.serve(request, db, f"delisted:{days}", ("products", "price_history"),
+                           lambda d: list_delisted(d, days))
+
+
+def list_delisted(db: Session, days: int = 180):
     """Products that dropped out of the retailers' listings (retired by the
     post-sweep cleanup) within the last `days`, with when they were last seen.
     Same-SKU duplicate rows (a URL change, not a delisting) are excluded: a
@@ -645,7 +683,13 @@ def list_delisted(days: int = 180, db: Session = Depends(get_db)):
 
 
 @app.get("/api/products/launches")
-def list_launches(days: int = 30, db: Session = Depends(get_db)):
+def get_launches(request: Request, days: int = 30, db: Session = Depends(get_db)):
+    days = max(1, min(days, 365))
+    return respcache.serve(request, db, f"launches:{days}", ("products", "price_history"),
+                           lambda d: list_launches(d, days))
+
+
+def list_launches(db: Session, days: int = 30):
     """Listings that appeared in the last `days`, split into real launches and
     relistings by the retailer's own SKU number.
 
@@ -1254,7 +1298,13 @@ def ingest_market(payload: MarketPayload, request: Request, db: Session = Depend
 
 
 @app.get("/api/market")
-def get_market(days: int = 30, db: Session = Depends(get_db)):
+def get_market(request: Request, days: int = 30, db: Session = Depends(get_db)):
+    days = max(1, min(days, 180))
+    return respcache.serve(request, db, f"market:{days}", ("market_stats",),
+                           lambda d: market_readings(d, days))
+
+
+def market_readings(db: Session, days: int = 30):
     """Latest BestPrice reading per model, plus its daily lowest / median /
     Public price for the last `days` days: {code: {...latest, series: [[day, min, median, public]]}}."""
     since = (datetime.utcnow().date() - timedelta(days=max(1, min(days, 180)))).isoformat()
@@ -1301,7 +1351,11 @@ def ingest_reviews(payload: ReviewsPayload, request: Request, db: Session = Depe
 
 
 @app.get("/api/reviews")
-def get_reviews(db: Session = Depends(get_db)):
+def get_reviews(request: Request, db: Session = Depends(get_db)):
+    return respcache.serve(request, db, "reviews", ("reviews",), all_reviews)
+
+
+def all_reviews(db: Session):
     """Every stored review, compact: {"p": {url: product_name}, "rows": [[url, stars, date, title, text, site]]}.
     The dashboard ties each url to its product (brand, department, type) and
     tags the text by purchase pillar itself."""
@@ -1854,11 +1908,32 @@ class MatchReviewPayload(BaseModel):
 
 
 @app.get("/api/matches")
-def get_matches(status: Optional[str] = None, db: Session = Depends(get_db)):
+def get_matches(request: Request, status: Optional[str] = None, db: Session = Depends(get_db)):
+    _refresh_matches(db)
+    name = "matches:" + (status if status in ("confirmed", "codeonly", "conflict") else "x" if status else "")
+    return respcache.serve(request, db, name, ("product_matches", "match_suggestions"),
+                           lambda d: list_matches(d, status))
+
+
+_MATCH_LOCK = threading.Lock()
+
+
+def _refresh_matches(db: Session):
+    """Rebuild the match groups if an ingest or a review made them out of date."""
     global _MATCHES_DIRTY
-    if _MATCHES_DIRTY or db.query(ProductMatch).first() is None:
-        _rebuild_matches(db)
-        _MATCHES_DIRTY = False
+    if not (_MATCHES_DIRTY or db.query(ProductMatch.id).first() is None):
+        return
+    with _MATCH_LOCK:                   # a visitor and the warm-up never rebuild at once
+        if _MATCHES_DIRTY or db.query(ProductMatch.id).first() is None:
+            _MATCHES_DIRTY = False      # first: a write during the rebuild marks it again
+            try:
+                _rebuild_matches(db)
+            except Exception:
+                _MATCHES_DIRTY = True
+                raise
+
+
+def list_matches(db: Session, status: Optional[str] = None):
     from collections import defaultdict
     rows = db.query(ProductMatch).all()
     groups = {}
@@ -1939,10 +2014,7 @@ def adjudicate_matches(limit: int = 40, db: Session = Depends(get_db)):
     are skipped, so repeated calls chew through the backlog cheaply."""
     if not os.getenv("ANTHROPIC_API_KEY"):
         raise HTTPException(503, "ANTHROPIC_API_KEY is not set on the server — add it on Railway to enable AI review.")
-    global _MATCHES_DIRTY
-    if _MATCHES_DIRTY or db.query(ProductMatch).first() is None:
-        _rebuild_matches(db)
-        _MATCHES_DIRTY = False
+    _refresh_matches(db)
     from collections import defaultdict
     gm = defaultdict(list)
     for r in db.query(ProductMatch).filter(ProductMatch.status.in_(["conflict", "codeonly"])).all():
@@ -2039,7 +2111,13 @@ def review_match(payload: MatchReviewPayload, db: Session = Depends(get_db)):
 
 # ── Promo analytics ──────────────────────────────────────────────────────
 @app.get("/api/promo-stats")
-def promo_stats(days: int = 30, db: Session = Depends(get_db)):
+def get_promo_stats(request: Request, days: int = 30, db: Session = Depends(get_db)):
+    days = 90 if days >= 60 else 30
+    return respcache.serve(request, db, f"promo:{days}", ("products", "price_history"),
+                           lambda d: promo_stats(d, days))
+
+
+def promo_stats(db: Session, days: int = 30):
     """Promo activity over a window, computed from price history old_price
     readings. Returns per-retailer aggregates plus one record per product
     that had any promo activity (promo days, spell count, longest spell,
@@ -2114,11 +2192,14 @@ def promo_stats(days: int = 30, db: Session = Depends(get_db)):
 
 
 # ── Price history ────────────────────────────────────────────────────────
-_HISTORY_DAILY = {"key": None, "val": None}
-
-
 @app.get("/api/history/daily")
-def get_history_daily(days: int = 90, db: Session = Depends(get_db)):
+def get_history_daily(request: Request, days: int = 90, db: Session = Depends(get_db)):
+    days = max(1, min(days, 180))
+    return respcache.serve(request, db, f"history:{days}", ("products", "price_history"),
+                           lambda d: history_daily(d, days))
+
+
+def history_daily(db: Session, days: int = 90):
     """Compact price history for the dashboard: per product, its reading on
     the first day of the window and then only the days its price, was-price
     or stock status changed (the day's last reading). The dashboard carries
@@ -2127,14 +2208,8 @@ def get_history_daily(days: int = 90, db: Session = Depends(get_db)):
 
     {"days": ["2026-10-01", ...],
      "p":    {"<product id>": [name, site], ...},
-     "rows": [[product_id, day_index, price, old_price, availability, "HH:MM"], ...]}
-
-    Cached until a new price row arrives."""
+     "rows": [[product_id, day_index, price, old_price, availability, "HH:MM"], ...]}"""
     days = max(1, min(days, 180))
-    newest = db.query(func.max(PriceHistory.id)).scalar()
-    key = (days, newest, datetime.utcnow().date())
-    if _HISTORY_DAILY["key"] == key:
-        return _HISTORY_DAILY["val"]
     since = datetime.utcnow() - timedelta(days=days)
     q = (db.query(PriceHistory.product_id, PriceHistory.price, PriceHistory.old_price,
                   PriceHistory.availability, PriceHistory.scraped_at)
@@ -2178,7 +2253,6 @@ def get_history_daily(days: int = 90, db: Session = Depends(get_db)):
         for pid, name, site in db.query(Product.id, Product.name, Product.site).filter(Product.id.in_(chunk)).all():
             names[str(pid)] = [name, site]
     val = {"days": day_list, "p": names, "rows": rows}
-    _HISTORY_DAILY.update(key=key, val=val)
     return val
 
 

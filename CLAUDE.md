@@ -105,6 +105,12 @@ reduced-motion.
   (`LAD_PRICE_ORDER`), and names the shop on each card; Segments & gaps keeps the cheapest retailer.
   The ladder's brand is the owner's choice (build S82): remembered per department in
   localStorage `pricedge_ladBrands` (with the rival brands); Whirlpool is only the first-visit default.
+- Page speed (28 Dec 2026, build S83): `backend/respcache.py` builds each big read answer
+  once and reuses it until its tables change (SQLite triggers bump `data_rev`, so writes
+  need no extra code; a new table a cached answer reads must be added to `TABLES` and to that
+  answer's table list). Answers carry an ETag; in index.html `apiIfNew(path, slot)` returns
+  undefined when nothing changed, so the 2-minute refresh neither downloads nor redraws, and
+  it pauses while the tab is hidden. `extractModel` results are shared: don't modify them.
 - Email (live 4 Dec 2026): Railway Hobby blocks SMTP, so mail goes through Brevo's API
   (`BREVO_API_KEY` on the backend service as `${{shared.BREVO_API_KEY}}`, sender
   `MAIL_FROM` = pricedge.access@gmail.com, verified in Brevo; Brevo's IP blocking for API
